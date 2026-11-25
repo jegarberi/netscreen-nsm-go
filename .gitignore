@@ -1,0 +1,13 @@
+# vendor material (not ours to redistribute)
+Server/
+Client/
+ssg500.*.zip
+# secrets and runtime state
+server.pem
+*.pem
+schedules.json
+captures/
+backups/
+# python
+__pycache__/
+*.pyc
