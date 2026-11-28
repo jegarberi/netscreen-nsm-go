@@ -80,6 +80,70 @@ delete $web                        # queue a delete of the found policy
 run get config                     # queue a raw command
 ```
 
+It is **linear — no loops and no conditionals** (`if`/`for`/`while` don't
+exist). The two things that usually need them are built in instead: a `find`
+binds the whole *set* of matching policy IDs and `delete` acts on all of them at
+once, and the script runs once **per selected firewall**, so "for each device"
+needs no loop. An empty `find` makes a following `delete` a safe no-op — the
+nearest thing to a conditional, but it is not real branching.
+
+**Grammar**
+
+| Statement | Runs at | Binds / does |
+|-----------|---------|--------------|
+| `let X = find src= dst= port=` | preview | `X` = list of matching policy IDs (≥1 key; values have no spaces) |
+| `let X = get <cmd>` / `show <cmd>` | preview | `X` = the command's text output |
+| `echo <text>` | preview | writes to the preview log (`host: text`) |
+| `delete $X` | **Apply** | queues a delete for every ID in list `X` (find-vars only) |
+| `run <cmd>` | **Apply** | queues the raw command verbatim |
+
+`$X` / `${X}` expand inside `get`/`run`/`echo`; a list expands to `1, 2, 3`.
+`#` starts a comment. Errors name the line number.
+
+**Complex examples**
+
+Decommission a host — drop every rule referencing it as source or destination,
+then save:
+
+```
+# retire 10.0.5.9
+let inbound  = find dst=10.0.5.9
+let outbound = find src=10.0.5.9
+echo inbound ${inbound} / outbound ${outbound}
+delete $inbound
+delete $outbound
+run save
+```
+
+Audit only (queues nothing — just lists IDs in the preview log):
+
+```
+let ssh = find port=22 src=lan
+let rdp = find port=3389 src=lan
+echo SSH rules: ${ssh}
+echo RDP rules: ${rdp}
+```
+
+Surgical delete with a combined match (source + destination subnet + port):
+
+```
+# remove just the HTTPS path app-vip -> DB subnet
+let narrow = find src=app-vip dst=10.2.0.0/24 port=tcp/443
+echo removing ${narrow}
+delete $narrow
+run save
+```
+
+Pull a live table into the preview, then queue a new object + rule and save:
+
+```
+let pols = get policy
+echo ${pols}
+run set address Trust web-srv 10.1.1.20 255.255.255.255
+run set policy from Trust to Untrust web-srv Any HTTP permit
+run save
+```
+
 ### Align policy IDs
 Select two or more firewalls: rules that exist on several of them are given the
 **same policy ID** on each. Rules that reference a device's own local addresses

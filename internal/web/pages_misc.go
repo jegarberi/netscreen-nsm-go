@@ -56,8 +56,12 @@ func examplesPage() string {
 		{"Scripts", [][2]string{
 			{"Read values, echo them, and queue commands", "let web = find port=80 src=lan\nlet ver = get system\necho ${web}\ndelete $web"},
 			{"Show the matching IDs and queue a delete for them", "let ids = find src=10.1.1.5\necho matches: ${ids}\ndelete $ids"},
+			{"Decommission a host: drop every rule that references it as source or destination, then save", "# retire 10.0.5.9\nlet inbound  = find dst=10.0.5.9\nlet outbound = find src=10.0.5.9\necho inbound ${inbound} / outbound ${outbound}\ndelete $inbound\ndelete $outbound\nrun save"},
+			{"Audit only (queues nothing): which rules expose admin ports to the LAN?", "# read-only: just lists IDs in the preview log\nlet ssh = find port=22 src=lan\nlet rdp = find port=3389 src=lan\necho SSH rules: ${ssh}\necho RDP rules: ${rdp}"},
+			{"Surgical delete with a combined match (source + destination subnet + port)", "# remove just the HTTPS path app-vip -> DB subnet\nlet narrow = find src=app-vip dst=10.2.0.0/24 port=tcp/443\necho removing ${narrow}\ndelete $narrow\nrun save"},
+			{"Pull a live table into the preview, then queue a new object + rule and save", "let pols = get policy\necho ${pols}\nrun set address Trust web-srv 10.1.1.20 255.255.255.255\nrun set policy from Trust to Untrust web-srv Any HTTP permit\nrun save"},
 			{"Errors are reported with the line number", "echo ${nope}   -> line 1: variable 'nope' is not set"}},
-			"Reads run during the preview. Queued commands run only when you press Apply. Only get and show are allowed in let."},
+			"Reads (find, get, echo) run during the preview; writes (delete, run) are queued and run only on Apply. The same script runs on each selected firewall using that device's own policy IDs. A find binds the list of matching policy IDs — only a find-variable can be deleted, and a list expands to '1, 2, 3' inside echo/run. A get (or show) binds the command's text output, handy to echo into the preview. Only get and show are allowed in let; values in find= cannot contain spaces."},
 		{"Reachability and database", [][2]string{
 			{"Each loaded firewall is pinged every minute; if it answers, port 22 is checked", "Labels: ssh open, ping only (ssh closed), offline, not checked"}},
 			"The device database keeps devices (with their password, so they reconnect after a restart) and history."},
