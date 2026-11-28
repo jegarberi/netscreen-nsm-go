@@ -13,6 +13,8 @@ message was reverse-engineered from the bundled `.devSvrManager` /
 
 > Lab / research project. Built and tested against a ScreenOS 5.4 NS5GT.
 
+**Full usage guide:** [USAGE.md](USAGE.md) — what every web tab and CLI command does.
+
 ## Handshake & tunnel
 
 ```
