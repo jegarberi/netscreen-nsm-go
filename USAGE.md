@@ -80,12 +80,11 @@ delete $web                        # queue a delete of the found policy
 run get config                     # queue a raw command
 ```
 
-It is **linear — no loops and no conditionals** (`if`/`for`/`while` don't
-exist). The two things that usually need them are built in instead: a `find`
-binds the whole *set* of matching policy IDs and `delete` acts on all of them at
-once, and the script runs once **per selected firewall**, so "for each device"
-needs no loop. An empty `find` makes a following `delete` a safe no-op — the
-nearest thing to a conditional, but it is not real branching.
+The script runs once **per selected firewall**, so "for each device" needs no
+loop. It also has **conditionals and loops**: `if … [else] … end` and
+`foreach VAR in $LIST … end`. Conditions and loop lists are evaluated during the
+preview (from live reads), so the previewed command list already reflects the
+branches taken — what you see is exactly what Apply runs.
 
 **Grammar**
 
@@ -96,9 +95,12 @@ nearest thing to a conditional, but it is not real branching.
 | `echo <text>` | preview | writes to the preview log (`host: text`) |
 | `delete $X` | **Apply** | queues a delete for every ID in list `X` (find-vars only) |
 | `run <cmd>` | **Apply** | queues the raw command verbatim |
+| `if [not] $X [contains T \| == T \| != T]` … `else` … `end` | preview | runs a branch; bare `$X` is true when the list is non-empty / the string is set |
+| `foreach V in $X` … `end` | preview | repeats the body with `$V` set to each ID in list `X` |
 
-`$X` / `${X}` expand inside `get`/`run`/`echo`; a list expands to `1, 2, 3`.
-`#` starts a comment. Errors name the line number.
+`$X` / `${X}` expand inside `get`/`run`/`echo` and in a loop body; a list
+expands to `1, 2, 3`, a `foreach` variable to a single ID. `#` starts a comment.
+Errors name the line number. There is no `while`, so a script always terminates.
 
 **Complex examples**
 
@@ -142,6 +144,21 @@ echo ${pols}
 run set address Trust web-srv 10.1.1.20 255.255.255.255
 run set policy from Trust to Untrust web-srv Any HTTP permit
 run save
+```
+
+Conditionals and a loop — *disable* (not delete) every Telnet rule if any exist,
+otherwise note none:
+
+```
+let tel = find port=23
+if $tel
+  foreach id in $tel
+    run set policy id $id disable
+  end
+  run save
+else
+  echo no telnet rules
+end
 ```
 
 ### Align policy IDs
