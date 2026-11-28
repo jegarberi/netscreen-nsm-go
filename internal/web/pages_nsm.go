@@ -1,0 +1,380 @@
+package web
+
+import (
+	"encoding/hex"
+	"fmt"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+
+	"juniper/internal/nsp"
+)
+
+type pairedNSMRow struct {
+	ID          string
+	IP          string
+	OTP         string
+	KeyBits     int
+	PairedAt    time.Time
+	DomainID    uint32
+	DeviceID    uint32
+	Serial      string
+	OSVersion   string
+	ConfigDirty bool
+	DirtyAt     time.Time
+}
+
+func (s *Server) pairedNSMDevices() []pairedNSMRow {
+	seen := make(map[string]bool)
+	var out []pairedNSMRow
+	for _, rec := range nsp.DeviceKeys.List() {
+		id := hex.EncodeToString(rec.ID[:])
+		seen[id] = true
+		bits := 0
+		if rec.DevicePub != nil && rec.DevicePub.N != nil {
+			bits = rec.DevicePub.N.BitLen()
+		}
+		out = append(out, pairedNSMRow{
+			ID:          id,
+			IP:          rec.IP,
+			OTP:         rec.OTP,
+			KeyBits:     bits,
+			PairedAt:    rec.PairedAt,
+			DomainID:    rec.DomainID,
+			DeviceID:    rec.DeviceID,
+			Serial:      rec.Serial,
+			OSVersion:   rec.OSVersion,
+			ConfigDirty: rec.ConfigDirty,
+			DirtyAt:     rec.DirtyAt,
+		})
+	}
+	if s != nil && s.db != nil {
+		for _, k := range s.db.NSMDeviceKeys() {
+			if seen[k.DeviceID] {
+				continue
+			}
+			bits := 0
+			if raw, err := hex.DecodeString(k.DevicePubHex); err == nil {
+				if pub, err := nsp.ParseNetScreenPublicKey(raw); err == nil && pub.N != nil {
+					bits = pub.N.BitLen()
+				}
+			}
+			out = append(out, pairedNSMRow{
+				ID:       k.DeviceID,
+				IP:       k.IP,
+				OTP:      k.OTP,
+				KeyBits:  bits,
+				PairedAt: time.Unix(0, int64(k.PairedAt*1e9)),
+			})
+		}
+	}
+	return out
+}
+
+func nsmEventStyle(kind string) string {
+	switch kind {
+	case "hello-verified", "message-3", "tunnel-up", "nsp-msg":
+		return "color:#15803d;font-weight:600"
+	case "nsp-reply":
+		return "color:#7c3aed;font-weight:600"
+	case "hello-failed", "message-3-failed", "crypto-error", "closed":
+		return "color:#b00;font-weight:600"
+	case "nth-log":
+		return "color:#1d4ed8;font-weight:600"
+	case "pet", "reply", "nth-cfg", "heartbeat", "nsp-raw", "tunnel-data":
+		return "color:#6b7280"
+	default:
+		return ""
+	}
+}
+
+func nsmURL(host, kind, q string, pause bool) string {
+	v := url.Values{}
+	if host != "" {
+		v.Set("host", host)
+	}
+	if kind != "" {
+		v.Set("kind", kind)
+	}
+	if q != "" {
+		v.Set("q", q)
+	}
+	if pause {
+		v.Set("pause", "1")
+	}
+	if enc := v.Encode(); enc != "" {
+		return "/nsm?" + enc
+	}
+	return "/nsm"
+}
+
+// nsmPage shows paired NSM devices and live decoded device-protocol activity
+// recorded by the NSP/CSP listener, filterable by host, event category, and query.
+// pauseParam is "" (use browser saved preference, default live), "1" (paused), or "0" (live).
+func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
+	host = strings.TrimSpace(host)
+	kind = strings.TrimSpace(kind)
+	q = strings.TrimSpace(q)
+	pause := pauseParam == "1"
+
+	paired := s.pairedNSMDevices()
+
+	// Collect all known NSM hosts (paired + seen in events + active filter).
+	hostSet := make(map[string]struct{})
+	for _, d := range paired {
+		if d.IP != "" {
+			hostSet[d.IP] = struct{}{}
+		}
+	}
+	for _, ip := range nsp.Events.Hosts() {
+		hostSet[ip] = struct{}{}
+	}
+	if host != "" {
+		hostSet[host] = struct{}{}
+	}
+	allHosts := make([]string, 0, len(hostSet))
+	for ip := range hostSet {
+		allHosts = append(allHosts, ip)
+	}
+	sort.Strings(allHosts)
+
+	var pairedRows strings.Builder
+	for _, d := range paired {
+		bits := "&mdash;"
+		if d.KeyBits > 0 {
+			bits = fmt.Sprintf("%d-bit RSA", d.KeyBits)
+		}
+		otp := "&mdash;"
+		if d.OTP != "" {
+			otp = esc(d.OTP)
+		}
+		pairedAt := "&mdash;"
+		if !d.PairedAt.IsZero() {
+			pairedAt = d.PairedAt.Local().Format("2006-01-02 15:04:05")
+		}
+		ipCell := esc(d.IP)
+		if d.IP != "" {
+			cls := "mono"
+			if d.IP == host {
+				ipCell = fmt.Sprintf("<a href='%s' style='font-weight:700'>%s</a> <span class=muted>(filtered)</span>",
+					esc(nsmURL("", kind, q, pause)), esc(d.IP))
+			} else {
+				ipCell = fmt.Sprintf("<a href='%s'>%s</a>", esc(nsmURL(d.IP, kind, q, pause)), esc(d.IP))
+			}
+			_ = cls
+		}
+		regParts := []string{}
+		if d.DomainID > 0 || d.DeviceID > 0 {
+			regParts = append(regParts, fmt.Sprintf("%d/%d", d.DomainID, d.DeviceID))
+		}
+		if d.Serial != "" {
+			regParts = append(regParts, d.Serial)
+		}
+		if d.OSVersion != "" {
+			regParts = append(regParts, d.OSVersion)
+		}
+		regCell := "&mdash;"
+		if len(regParts) > 0 {
+			regCell = esc(strings.Join(regParts, " · "))
+		}
+		if d.ConfigDirty {
+			title := "Device reported out-of-band local config changes (OID_DEVICE_DIRECTIVE_NSMGMT_DIRTY)"
+			if !d.DirtyAt.IsZero() {
+				title += " at " + d.DirtyAt.Local().Format("15:04:05")
+			}
+			regCell += fmt.Sprintf(" <span class=badge style='background:color-mix(in srgb,var(--warn) 16%%,transparent);color:var(--warn)' title='%s'>config dirty</span>", esc(title))
+		}
+		pairedRows.WriteString(fmt.Sprintf("<tr><td class=mono>%s</td><td class=mono>%s</td><td class=mono>%s</td><td class=mono>%s</td><td>%s</td><td>%s</td></tr>",
+			esc(d.ID), ipCell, regCell, otp, bits, pairedAt))
+	}
+	pairedTable := "<p class=muted>No paired NSM devices yet. A device appears here after completing first-connect (#1/#2 OTP RSA exchange).</p>"
+	if len(paired) > 0 {
+		pairedTable = "<table><thead><tr><th>Device ID (21 bytes)</th><th>IP (click to filter)</th><th>Domain/Dev &middot; Serial &middot; OS</th><th>OTP</th><th>Device Key</th><th>Paired</th></tr></thead><tbody>" +
+			pairedRows.String() + "</tbody></table>"
+	}
+	pairedCard := fmt.Sprintf("<section class=card><header><h2>Paired NSM devices</h2><span class=muted>min AES-%d</span></header>%s</section>",
+		nsp.DefaultSymKeyBits, pairedTable)
+
+	// Filter bar form (GET /nsm?host=...&kind=...&q=...).
+	var hostOpts strings.Builder
+	hostOpts.WriteString("<option value=''>All hosts</option>")
+	for _, ip := range allHosts {
+		sel := ""
+		if ip == host {
+			sel = " selected"
+		}
+		hostOpts.WriteString(fmt.Sprintf("<option value='%s'%s>%s</option>", esc(ip), sel, esc(ip)))
+	}
+	kindOptions := []struct{ Val, Label string }{
+		{"", "All events"},
+		{"no-hb", "Hide heartbeats"},
+		{"decoded", "Decoded (NSP + Logs + Cfg)"},
+		{"logs", "Logs only (nth-log)"},
+		{"nsp", "NSP only (nsp-msg / nsp-reply)"},
+		{"handshake", "Handshake &amp; Tunnel"},
+		{"errors", "Errors only"},
+	}
+	var kindOpts strings.Builder
+	for _, opt := range kindOptions {
+		sel := ""
+		if opt.Val == kind {
+			sel = " selected"
+		}
+		kindOpts.WriteString(fmt.Sprintf("<option value='%s'%s>%s</option>", esc(opt.Val), sel, opt.Label))
+	}
+	pauseHidden := ""
+	pillClass := "pill on"
+	pillText := "Auto-refresh 5s"
+	btnClass := "btn"
+	btnText := "Pause auto-refresh"
+	if pause {
+		pauseHidden = "<input type=hidden id=nsm-pause-input name=pause value=1>"
+		pillClass = "pill"
+		pillText = "Auto-refresh paused"
+		btnClass = "btn primary"
+		btnText = "Resume auto-refresh"
+	} else {
+		pauseHidden = "<input type=hidden id=nsm-pause-input name=pause value=''>"
+	}
+	clearLink := ""
+	if host != "" || kind != "" || q != "" {
+		clearLink = fmt.Sprintf(" <a class=btn href='%s'>Clear</a>", esc(nsmURL("", "", "", pause)))
+	}
+	refreshControls := fmt.Sprintf(
+		"<div class=row>"+
+			"<span id=nsm-refresh-pill class='%s'>%s</span>"+
+			"<button type=button id=nsm-pause-btn class='%s'>%s</button>"+
+			"<button type=button id=nsm-refresh-now class=btn>Refresh now</button>"+
+			"</div>",
+		pillClass, pillText, btnClass, btnText,
+	)
+	filterBar := fmt.Sprintf(
+		"<form method=get action=/nsm class=filters>%s"+
+			"<label>Host <select name=host onchange='this.form.submit()'>%s</select></label>"+
+			"<label>Type <select name=kind onchange='this.form.submit()'>%s</select></label>"+
+			"<input id=nsm-q type=search name=q value='%s' placeholder='Search OID, IP, log text…' style='min-width:200px'>"+
+			"<button type=submit class='btn primary'>Filter</button>%s</form>",
+		pauseHidden, hostOpts.String(), kindOpts.String(), esc(q), clearLink,
+	)
+
+	totalEvents := nsp.Events.Count()
+	events := nsp.Events.RecentFiltered(host, kind, q, 500)
+	var rows strings.Builder
+	for _, e := range events {
+		detailCell := esc(e.Detail)
+		if e.Decoded != "" {
+			detailCell += fmt.Sprintf(
+				"<details style='margin-top:4px'><summary class=muted style='cursor:pointer'>decoded payload</summary>"+
+					"<pre class=mono style='margin:4px 0 0;white-space:pre-wrap;font-size:12px'>%s</pre></details>",
+				esc(e.Decoded),
+			)
+		}
+		devCell := esc(e.IP)
+		if e.IP != "" {
+			devCell = fmt.Sprintf("<a href='%s'>%s</a>", esc(nsmURL(e.IP, kind, q, pause)), esc(e.IP))
+		}
+		rows.WriteString(fmt.Sprintf("<tr><td style='white-space:nowrap'>%s</td><td class=mono style='white-space:nowrap'>%s</td><td style='white-space:nowrap;%s'>%s</td><td>%s</td></tr>",
+			e.Time.Format("15:04:05"), devCell, nsmEventStyle(e.Kind), esc(e.Kind), detailCell))
+	}
+	table := "<p class=muted>No matching NSM events.</p>"
+	if len(events) == 0 && totalEvents == 0 {
+		table = "<p class=muted>No NSM device activity yet. Devices appear here when a ScreenOS firewall connects to the NSM port (7800).</p>"
+	} else if len(events) > 0 {
+		table = "<table><thead><tr><th>Time</th><th>Device</th><th>Event</th><th>Decoded / Detail</th></tr></thead><tbody>" +
+			rows.String() + "</tbody></table>"
+	}
+	countLabel := fmt.Sprintf("%d events", len(events))
+	if len(events) != totalEvents {
+		countLabel = fmt.Sprintf("showing %d of %d events", len(events), totalEvents)
+	}
+	activityCard := fmt.Sprintf(
+		"<section class=card><header><h2>NSM device activity</h2><span class=muted>%s</span>%s</header>"+
+			"<p class=muted>Live decoded frames from the NSP/CSP listener (<code>nsCryptoMTMPlug</code> + <code>nsNthConnPlug</code>): "+
+			"<code>PET 0x81000102</code> &rarr; <code>#1/#2</code> OTP RSA exchange &rarr; <code>#3/#4</code> AES-CBC key agreement "+
+			"&rarr; <code>#5</code> encrypted NthConn/NSP tunnel.</p>%s%s</section>",
+		countLabel, refreshControls, filterBar, table,
+	)
+
+	const nsmScript = `(function(){
+  var KEY = 'nsm_auto_refresh_paused';
+  var pill = document.getElementById('nsm-refresh-pill');
+  var btn = document.getElementById('nsm-pause-btn');
+  var nowBtn = document.getElementById('nsm-refresh-now');
+  var hidden = document.getElementById('nsm-pause-input');
+  var search = document.getElementById('nsm-q');
+  var params = new URLSearchParams(location.search);
+  var urlPause = params.get('pause');
+  var paused = false;
+  try {
+    if (urlPause === '1') { paused = true; localStorage.setItem(KEY, '1'); }
+    else if (urlPause === '0') { paused = false; localStorage.setItem(KEY, '0'); }
+    else { paused = localStorage.getItem(KEY) === '1'; }
+  } catch (e) { paused = (urlPause === '1'); }
+
+  var timer = null;
+  function isInspecting() {
+    if (search && document.activeElement === search) return true;
+    return document.querySelector('details[open]') !== null;
+  }
+  function syncURL() {
+    var u = new URL(location.href);
+    if (paused) u.searchParams.set('pause', '1');
+    else u.searchParams.delete('pause');
+    try { history.replaceState(null, '', u.pathname + u.search); } catch (e) {}
+    if (hidden) hidden.value = paused ? '1' : '';
+  }
+  function render() {
+    if (!pill || !btn) return;
+    if (paused) {
+      pill.className = 'pill';
+      pill.textContent = 'Auto-refresh paused';
+      btn.className = 'btn primary';
+      btn.textContent = 'Resume auto-refresh';
+    } else if (isInspecting()) {
+      pill.className = 'pill';
+      pill.textContent = 'Held (inspecting)';
+      btn.className = 'btn';
+      btn.textContent = 'Pause auto-refresh';
+    } else {
+      pill.className = 'pill on';
+      pill.textContent = 'Auto-refresh 5s';
+      btn.className = 'btn';
+      btn.textContent = 'Pause auto-refresh';
+    }
+  }
+  function schedule() {
+    if (timer) { clearInterval(timer); timer = null; }
+    if (!paused) {
+      timer = setInterval(function(){
+        if (paused) return;
+        if (isInspecting()) { render(); return; }
+        location.reload();
+      }, 5000);
+    }
+  }
+  if (btn) {
+    btn.addEventListener('click', function(){
+      paused = !paused;
+      try { localStorage.setItem(KEY, paused ? '1' : '0'); } catch (e) {}
+      syncURL();
+      render();
+      schedule();
+    });
+  }
+  if (nowBtn) {
+    nowBtn.addEventListener('click', function(){ location.reload(); });
+  }
+  if (search) {
+    search.addEventListener('focus', render);
+    search.addEventListener('blur', render);
+  }
+  document.addEventListener('toggle', function(){ render(); }, true);
+  syncURL();
+  render();
+  schedule();
+})();`
+
+	meta := fmt.Sprintf("%d paired &middot; %s &middot; %s", len(paired), countLabel, time.Now().Format("15:04:05"))
+	return Shell("NSM events", pairedCard+activityCard, "nsm", nsmScript, meta)
+}

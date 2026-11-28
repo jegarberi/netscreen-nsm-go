@@ -1,0 +1,294 @@
+package web
+
+import (
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"juniper/internal/fw"
+	"juniper/internal/nsp"
+	"juniper/internal/screenos"
+)
+
+func testServer(t *testing.T) http.Handler {
+	t.Helper()
+	db, err := fw.OpenDB(t.TempDir() + "/t.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	reg := fw.NewRegistry()
+	return New(reg, db, fw.NewOps(reg, db), fw.NewMonitor(reg, nil), fw.NewScheduler(reg, db, nil)).Handler()
+}
+
+func TestRoutesGET(t *testing.T) {
+	h := testServer(t)
+	for _, path := range []string{"/", "/manage", "/jobs", "/history", "/help", "/examples", "/nsm"} {
+		rr := httptest.NewRecorder()
+		h.ServeHTTP(rr, httptest.NewRequest("GET", path, nil))
+		if rr.Code != 200 {
+			t.Errorf("GET %s = %d, want 200", path, rr.Code)
+		}
+	}
+}
+
+func TestCSRFRejectsCrossSite(t *testing.T) {
+	h := testServer(t)
+	// A cross-site browser POST is rejected.
+	req := httptest.NewRequest("POST", "/jobs/create", strings.NewReader("name=x&interval=1440"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Sec-Fetch-Site", "cross-site")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusForbidden {
+		t.Errorf("cross-site POST = %d, want 403", rr.Code)
+	}
+}
+
+func TestCreateValidationRedirectEscaped(t *testing.T) {
+	h := testServer(t)
+	// Same-origin (no Sec-Fetch headers) is allowed; an invalid create redirects to
+	// /jobs with an escaped error banner instead of silently going to /jobs.
+	req := httptest.NewRequest("POST", "/jobs/create", strings.NewReader("name=&interval=0"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, req)
+	if rr.Code != http.StatusSeeOther {
+		t.Fatalf("same-origin POST = %d, want 303", rr.Code)
+	}
+	loc := rr.Header().Get("Location")
+	if !strings.HasPrefix(loc, "/jobs?err=") || strings.ContainsAny(loc, " \"<>") {
+		t.Errorf("redirect target not escaped: %q", loc)
+	}
+}
+
+func TestAlignPreviewTooFewHosts(t *testing.T) {
+	h := testServer(t)
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest("POST", "/ids/align", nil)) // no hosts selected
+	if rr.Code != 200 {
+		t.Fatalf("align = %d, want 200", rr.Code)
+	}
+	if !strings.Contains(rr.Body.String(), "alignment not planned") {
+		t.Error("expected an 'alignment not planned' message in the page")
+	}
+}
+
+func TestNSMPageShowsPairedDevicesAndEventHighlighting(t *testing.T) {
+	db, err := fw.OpenDB(t.TempDir() + "/t.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	devKey, err := nsp.GenerateNetScreenKey(256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	devIDHex := "012345678901234567890123456789012345678901"
+	db.SaveNSMDeviceKey(devIDHex, "192.168.1.1", "pepe00", hex.EncodeToString(devKey.RSAPublicKey.Marshal()), time.Now())
+
+	nsp.Events.Add("192.168.1.1", "tunnel-up", "AES-128-CBC id=012345678901")
+	nsp.Events.Add("192.168.1.1", "message-3-failed", "unknown id=deadbeef")
+	nsp.Events.Add("192.168.1.1", "heartbeat", "NthHB -> NthHBResp")
+
+	reg := fw.NewRegistry()
+	h := New(reg, db, fw.NewOps(reg, db), fw.NewMonitor(reg, nil), fw.NewScheduler(reg, db, nil)).Handler()
+
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest("GET", "/nsm", nil))
+	if rr.Code != 200 {
+		t.Fatalf("GET /nsm = %d, want 200", rr.Code)
+	}
+	if rr.Header().Get("Refresh") != "" {
+		t.Errorf("expected client-side cancellable refresh (no HTTP Refresh header), got %q", rr.Header().Get("Refresh"))
+	}
+	body := rr.Body.String()
+	for _, want := range []string{
+		"Paired NSM devices",
+		devIDHex,
+		"256-bit RSA",
+		"pepe00",
+		"PET 0x81000102",
+		"Pause auto-refresh",
+		"Refresh now",
+		"nsm-pause-btn",
+		"color:#15803d;font-weight:600'>tunnel-up",
+		"color:#b00;font-weight:600'>message-3-failed",
+		"color:#6b7280'>heartbeat",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /nsm missing expected substring %q", want)
+		}
+	}
+
+	// Host + decoded filtering and pause toggle.
+	nsp.Events.AddDecoded("192.168.1.99", "nth-log", "[Traffic/Accept] TCP 10.0.0.1 -> 10.0.0.2:443", "policy=42 misc=only-host-99")
+	nsp.Events.AddDecoded("192.168.1.88", "nsp-msg", "SET_REQ rid=7 OID_DEV_INFO", "only-host-88")
+
+	rr2 := httptest.NewRecorder()
+	h.ServeHTTP(rr2, httptest.NewRequest("GET", "/nsm?host=192.168.1.99&kind=decoded&pause=1", nil))
+	if rr2.Code != 200 {
+		t.Fatalf("GET /nsm filtered = %d, want 200", rr2.Code)
+	}
+	if rr2.Header().Get("Refresh") != "" {
+		t.Errorf("expected no Refresh header when pause=1, got %q", rr2.Header().Get("Refresh"))
+	}
+	b2 := rr2.Body.String()
+	if !strings.Contains(b2, "Resume auto-refresh") || !strings.Contains(b2, "Auto-refresh paused") {
+		t.Errorf("paused page missing Resume auto-refresh / Auto-refresh paused controls")
+	}
+	if !strings.Contains(b2, "only-host-99") || !strings.Contains(b2, "[Traffic/Accept]") {
+		t.Errorf("filtered page missing decoded payload for 192.168.1.99")
+	}
+	if strings.Contains(b2, "only-host-88") {
+		t.Errorf("filtered page leaked event from excluded host 192.168.1.88")
+	}
+}
+
+func TestManagePageStageUnstageClear(t *testing.T) {
+	db, err := fw.OpenDB(t.TempDir() + "/t.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	reg := fw.NewRegistry()
+	reg.Restore("192.168.1.1", "netscreen", "netscreen", "connected", "NS5GT", "5.4.0r3a.0")
+	p8080 := 8080
+	p80 := 80
+	tr := true
+	db.SaveSnapshot("192.168.1.1", &tr, &tr, nil, true, "", &fw.DeviceData{
+		Interfaces: []screenos.Interface{
+			{Name: "trust", IP: "192.168.1.1/24", Zone: "Trust", State: "U"},
+			{Name: "untrust", IP: "203.0.113.2/24", Zone: "Untrust", State: "U"},
+		},
+		Addresses: []screenos.Address{
+			{Zone: "Trust", Name: "Any", Address: "0.0.0.0/0", Comment: "All Addr"},
+			{Zone: "Trust", Name: "web-01", Address: "192.168.1.10/32", Comment: "lab web"},
+		},
+		Services: []screenos.Service{
+			{Name: "HTTP", Proto: "6", Lo: &p80, Hi: &p80, Custom: false},
+			{Name: "TCP-8080", Proto: "6", Lo: &p8080, Hi: &p8080, Custom: true},
+		},
+		AddressGroups: []screenos.AddressGroup{
+			{Zone: "Trust", Name: "Web-Group", Members: []string{"web-01"}, Comment: "pool"},
+		},
+		ServiceGroups: []screenos.ServiceGroup{
+			{Name: "Web-Svcs", Members: []string{"HTTP", "TCP-8080"}, Custom: true},
+		},
+		Policies: []screenos.Policy{
+			{ID: 1, From: "Trust", To: "Untrust", Src: "Web-Group", Dst: "Any", Service: "Web-Svcs", Action: "Permit", State: "enabled"},
+			{ID: 2, From: "Untrust", To: "Trust", Src: "Any", Dst: "web-01", Service: "HTTP", Action: "Deny", State: "disabled"},
+		},
+	})
+
+	ops := fw.NewOps(reg, db)
+	h := New(reg, db, ops, fw.NewMonitor(reg, nil), fw.NewScheduler(reg, db, nil)).Handler()
+
+	// 1. GET /manage renders existing objects, addresses, groups, and policies.
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest("GET", "/manage?host=192.168.1.1", nil))
+	if rr.Code != 200 {
+		t.Fatalf("GET /manage = %d, want 200", rr.Code)
+	}
+	body := rr.Body.String()
+	for _, want := range []string{
+		"Manage firewall objects, addresses",
+		"web-01", "192.168.1.10/32",
+		"TCP-8080", "Web-Group", "Web-Svcs",
+		"data-edit-addr", "data-edit-svc", "data-edit-ag", "data-edit-sg", "data-edit-pol",
+		"policy_disable", "policy_enable", "policy_delete",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /manage missing %q", want)
+		}
+	}
+
+	postForm := func(path string, vals url.Values) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", path, strings.NewReader(vals.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 2. Stage address create, service create, policy modify, and policy disable.
+	r1 := postForm("/manage/stage", url.Values{
+		"host": {"192.168.1.1"}, "tab": {"addresses"}, "action": {"address_add"}, "mode": {"stage"},
+		"zone": {"Trust"}, "name": {"app-02"}, "ip": {"192.168.1.20/32"}, "comment": {"new app"},
+	})
+	if r1.Code != http.StatusSeeOther || !strings.Contains(r1.Header().Get("Location"), "msg=Staged") {
+		t.Fatalf("stage address_add: code=%d loc=%q", r1.Code, r1.Header().Get("Location"))
+	}
+
+	r2 := postForm("/manage/stage", url.Values{
+		"host": {"192.168.1.1"}, "tab": {"objects"}, "action": {"service_add"}, "mode": {"stage"},
+		"name": {"TCP-9000"}, "proto": {"tcp"}, "src_port": {"0-65535"}, "dst_port": {"9000"},
+	})
+	if r2.Code != http.StatusSeeOther || !strings.Contains(r2.Header().Get("Location"), "msg=Staged") {
+		t.Fatalf("stage service_add: code=%d loc=%q", r2.Code, r2.Header().Get("Location"))
+	}
+
+	r3 := postForm("/manage/stage", url.Values{
+		"host": {"192.168.1.1"}, "tab": {"policies"}, "action": {"policy_modify"}, "mode": {"stage"},
+		"policy_id": {"1"}, "from_zone": {"Trust"}, "to_zone": {"Untrust"},
+		"src": {"app-02"}, "dst": {"Any"}, "service": {"TCP-9000"}, "pol_action": {"permit"}, "log": {"1"},
+	})
+	if r3.Code != http.StatusSeeOther || !strings.Contains(r3.Header().Get("Location"), "msg=Staged") {
+		t.Fatalf("stage policy_modify: code=%d loc=%q", r3.Code, r3.Header().Get("Location"))
+	}
+
+	// 3. Invalid input redirects with ?err= and does not add to queue.
+	rBad := postForm("/manage/stage", url.Values{
+		"host": {"192.168.1.1"}, "tab": {"addresses"}, "action": {"address_add"}, "mode": {"stage"},
+		"zone": {"Trust"}, "name": {"bad"}, "ip": {"999.999.999.999"},
+	})
+	if rBad.Code != http.StatusSeeOther || !strings.Contains(rBad.Header().Get("Location"), "err=") {
+		t.Fatalf("invalid stage: code=%d loc=%q", rBad.Code, rBad.Header().Get("Location"))
+	}
+
+	// 4. GET /manage displays the 3 staged changes and exact ScreenOS CLI + Push button.
+	rr2 := httptest.NewRecorder()
+	h.ServeHTTP(rr2, httptest.NewRequest("GET", "/manage?host=192.168.1.1&tab=policies", nil))
+	b2 := rr2.Body.String()
+	for _, want := range []string{
+		"Staged changes for 192.168.1.1",
+		"3 pending",
+		"Push 3 change(s) to 192.168.1.1",
+		`set address &#34;Trust&#34; &#34;app-02&#34; 192.168.1.20 255.255.255.255 &#34;new app&#34;`,
+		`set service &#34;TCP-9000&#34; protocol tcp src-port 0-65535 dst-port 9000-9000`,
+		`unset policy id 1`,
+		`set policy id 1 from Trust to Untrust app-02 Any TCP-9000 permit log`,
+	} {
+		if !strings.Contains(b2, want) {
+			t.Errorf("GET /manage staged view missing %q", want)
+		}
+	}
+
+	// 5. Unstage one item and verify count drops to 2.
+	staged := ops.StagedChanges("192.168.1.1")
+	if len(staged) != 3 {
+		t.Fatalf("staged count = %d, want 3", len(staged))
+	}
+	ru := postForm("/manage/unstage", url.Values{"host": {"192.168.1.1"}, "tab": {"policies"}, "id": {staged[1].ID}})
+	if ru.Code != http.StatusSeeOther {
+		t.Fatalf("unstage code = %d, want 303", ru.Code)
+	}
+	if len(ops.StagedChanges("192.168.1.1")) != 2 {
+		t.Fatalf("after unstage count = %d, want 2", len(ops.StagedChanges("192.168.1.1")))
+	}
+
+	// 6. Clear queue empties staged changes.
+	rc := postForm("/manage/clear", url.Values{"host": {"192.168.1.1"}, "tab": {"policies"}})
+	if rc.Code != http.StatusSeeOther {
+		t.Fatalf("clear code = %d, want 303", rc.Code)
+	}
+	if len(ops.StagedChanges("192.168.1.1")) != 0 {
+		t.Fatalf("after clear count = %d, want 0", len(ops.StagedChanges("192.168.1.1")))
+	}
+}

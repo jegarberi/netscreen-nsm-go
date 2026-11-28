@@ -1,0 +1,1404 @@
+{
+ "top": [
+  [
+   "clear",
+   "clear dynamic system info"
+  ],
+  [
+   "delete",
+   "delete persistent info in flash"
+  ],
+  [
+   "exec",
+   "exec system commands"
+  ],
+  [
+   "exit",
+   "exit command console"
+  ],
+  [
+   "get",
+   "get system information"
+  ],
+  [
+   "mtrace",
+   "multicast traceroute from source to destination"
+  ],
+  [
+   "ping",
+   "ping other host"
+  ],
+  [
+   "reset",
+   "reset system"
+  ],
+  [
+   "save",
+   "save command"
+  ],
+  [
+   "set",
+   "configure system parameters"
+  ],
+  [
+   "trace-route",
+   "trace route"
+  ],
+  [
+   "unset",
+   "unconfigure system parameters"
+  ]
+ ],
+ "level1": {
+  "clear": "clear dynamic system info",
+  "delete": "delete persistent info in flash",
+  "exec": "exec system commands",
+  "exit": "exit command console",
+  "mtrace": "multicast traceroute from source to destination",
+  "ping": "ping other host",
+  "reset": "reset system",
+  "save": "save command",
+  "set": "configure system parameters",
+  "trace-route": "trace route",
+  "unset": "unconfigure system parameters"
+ },
+ "get": {
+  "get address": "show address book",
+  "get address Trust": "Trust zone",
+  "get address Untrust": "Untrust zone",
+  "get address Global": "Global zone",
+  "get address DMZ": "DMZ zone",
+  "get address DMZ2": "DMZ2 zone",
+  "get address Wzone1": "Wzone1 zone",
+  "get address Wzone2": "Wzone2 zone",
+  "get address V1-Null": "V1-Null zone",
+  "get address V1-Trust": "V1-Trust zone",
+  "get address V1-Untrust": "V1-Untrust zone",
+  "get address Name": "Address/Prefix-length           Flag  Comments",
+  "get address Any": "0.0.0.0/0                       0202  All Addr",
+  "get admin": "show admin information",
+  "get admin auth": "show admin authentication information",
+  "get admin current-user": "current user of this login session",
+  "get admin manager-ip": "manage ip/subnet",
+  "get admin ssh": "SSH admin information",
+  "get admin user": "admin user",
+  "get alarm": "show alarm info",
+  "get alarm snapshot": "show snapshot",
+  "get alarm threshold": "shows the alarm threshold values",
+  "get alarm traffic": "show traffic alarm info",
+  "get alg": "application layer gateway information",
+  "get alg h323": "H.323 ALG information",
+  "get alg mgcp": "MGCP ALG information",
+  "get alg msrpc": "MSRPC ALG information",
+  "get alg rtsp": "RTSP ALG information",
+  "get alg sccp": "SCCP ALG information",
+  "get alg sip": "SIP ALG information",
+  "get alg sql": "SQL ALG information",
+  "get alg sunrpc": "SUNRPC ALG information",
+  "get alg MSRPC": "ALG : enabled",
+  "get alg SUNRPC": "ALG : enabled",
+  "get alg SQL": "ALG : enabled",
+  "get alg SIP": "ALG : enabled",
+  "get alg RTSP": "ALG : enabled",
+  "get alg H323": "ALG : enabled",
+  "get alg MGCP": "ALG : enabled",
+  "get alg SCCP": "ALG : enabled",
+  "get alg-portnum": "get ALG port num",
+  "get alg-portnum 7070": "2727  1719  1720  5060  2000  7000  1521",
+  "get alg-portnum 1525": "2427",
+  "get alias": "get alias definitions",
+  "get arp": "show ARP entries",
+  "get arp all": "show all ARP entries from all vsys",
+  "get arp IP": "Mac          VR/Interface  State   Age  Retry  PakQue  Sess_cnt",
+  "get arp 192.168.1.33": "00e04c680110         trust-vr/eth1    VLD  1190      0       0     1",
+  "get asp": "asp",
+  "get asp stat": "asp statistic",
+  "get attack": "show attacks",
+  "get attack id": "show attack by id",
+  "get attack sort-by": "sorting choice",
+  "get attack anomaly": "show protocol anomalies",
+  "get attack db": "get config for attack database",
+  "get attack disable": "show disabled attacks",
+  "get attack group": "show attack groups",
+  "get attack signature": "show attack signatures",
+  "get attack ID": "Name                                     Type      Defined      Status",
+  "get auth": "show authentication information",
+  "get auth banner": "show authentication banners",
+  "get auth history": "show authentication history",
+  "get auth queue": "show authentication queue",
+  "get auth settings": "show authentication settings",
+  "get auth statistics": "show authentication run time statistics",
+  "get auth table": "show authentication table",
+  "get auth Id": ":   0                 Auth Server   : Local",
+  "get auth Type": ": Local        Idle Timeout  :   10",
+  "get auth-server": "authentication server settings",
+  "get auth-server all": "all authentication servers",
+  "get auth-server id": "authentication server information by id",
+  "get clock": "show system clock",
+  "get config": "show system configuration",
+  "get config all": "show all configurations, including defaults",
+  "get config datafile": "output the nsml config file",
+  "get config global": "show global config info",
+  "get config hash": "show MD5 of current running config",
+  "get config lock": "show lock config info",
+  "get config nsmgmt-dirty": "show config dirty state for NSM",
+  "get config rollback": "show config rollback info",
+  "get config saved": "show saved system configuration",
+  "get config timestamp": "show the time of the previous change on running config",
+  "get console": "show console parameters",
+  "get counter": "show counters",
+  "get counter flow": "show flow counters",
+  "get counter policy": "show policy counter",
+  "get counter screen": "show screen counters",
+  "get counter statistics": "show hardware and flow counters",
+  "get di": "get deep inspection parameters",
+  "get di service": "get configuration for service",
+  "get dip": "show all dips in a vsys or root",
+  "get dip all": "show all dips in all vsys",
+  "get dip-in": "show incoming dip table info",
+  "get dip-in D_IP": "D_Port H_IP            H_Port Interface   DIP_Id Ref_Cnt Timeout",
+  "get dns": "show dns info",
+  "get dns ddns": "DDNS client configuration",
+  "get dns host": "show dns host info",
+  "get dns name": "lookup a domain name",
+  "get dns proxy": "DNS proxy configuration",
+  "get dns server-select": "domain based server list",
+  "get domain": "show domain name",
+  "get dot1x": "display IEEE802.1X global configuration",
+  "get dot1x session": "display IEEE802.1X sessions",
+  "get dot1x statistics": "display IEEE802.1X statistics",
+  "get dot1x Name": "IEEE802.1X  Mode      User      Re-Auth   Status",
+  "get dot1x eth1": "disabled    virtual   0/16      3600      auto",
+  "get dot1x eth2": "disabled    virtual   0/16      3600      auto",
+  "get dot1x eth3": "disabled    virtual   0/16      3600      auto",
+  "get dot1x eth4": "disabled    virtual   0/16      3600      auto",
+  "get dot1x eth5": "disabled    virtual   0/16      3600      auto",
+  "get dot1x wireless1": "disabled    virtual   0/128     3600      auto",
+  "get dot1x wireless2": "disabled    virtual   0/128     3600      auto",
+  "get dot1x wireless3": "disabled    virtual   0/128     3600      auto",
+  "get dot1x wireless4": "disabled    virtual   0/128     3600      auto",
+  "get driver": "show driver info",
+  "get driver bdr": "ethernet driver bdr info",
+  "get driver counter": "driver counter/buffer info",
+  "get driver drop": "show switch drop packet per port",
+  "get driver log": "ethernet driver history info",
+  "get driver mac": "mac table info",
+  "get driver mbuf": "mbuf info",
+  "get driver mibcnt": "ethernet phy mib counters",
+  "get driver npe": "show npe(0/1) info",
+  "get driver phy": "ethernet phy info",
+  "get driver reg": "show reg info",
+  "get driver rxbd": "rxbd lifecycle info",
+  "get driver switch": "show switch reg info",
+  "get driver vlan": "vlan table info",
+  "get envar": "show environment variables",
+  "get envar resource": "show resource variable",
+  "get event": "show event messages",
+  "get event dst-ip": "show event to destination IPs",
+  "get event end-date": "stop date",
+  "get event end-time": "stop time",
+  "get event exclude": "exclude events containing this string",
+  "get event include": "show events containing this string",
+  "get event level": "events matching this severity level",
+  "get event module": "events reported by module name",
+  "get event sort-by": "show sorted event log",
+  "get event src-ip": "show event from source IPs",
+  "get event start-date": "start date",
+  "get event start-time": "start time",
+  "get event type": "events matching specified message type(s)",
+  "get event Date": "Time     Module Level  Type Description",
+  "get event ANY,": "Deny) was added by netscreen via",
+  "get failover": "get failover status",
+  "get file": "show file information",
+  "get file info": "show file system internal information",
+  "get file flash:/envar.rec": "64",
+  "get file flash:/burnin_log1": "20480",
+  "get file flash:/burnin_log0": "20480",
+  "get file flash:/license.key": "364",
+  "get file flash:/ns_sys_config": "1324",
+  "get file flash:/dhcpservl.txt": "52",
+  "get file flash:/prngseed.bin": "32",
+  "get firewall": "show firewall protection information",
+  "get gate": "show gate info",
+  "get global-pro": "global-pro settings",
+  "get global-pro policy-manager": "show global-pro policy manager settings",
+  "get group": "show groups",
+  "get group address": "show address groups",
+  "get group service": "show service group",
+  "get group-expression": "group expressions details",
+  "get group-expression all": "all group expressions",
+  "get group-expression id": "group expression information by id",
+  "get hostname": "show host name",
+  "get igmp": "IGMP",
+  "get igmp config": "igmp configurations",
+  "get igmp group": "group info",
+  "get igmp interface": "igmp info for all interface",
+  "get igmp source": "display source",
+  "get igmp statistic": "igmp packets statistic",
+  "get ike": "get IKE info",
+  "get ike accept-all-proposal": "Show IKE proposal acceptance policy",
+  "get ike ca-and-type": "Supported CA(s) and cert type(s)",
+  "get ike cert": "Currently Supported Certificates",
+  "get ike conn-entry": "Show conn entry table",
+  "get ike cookies": "Show cookie table",
+  "get ike gateway": "Show IKE Gateway table",
+  "get ike heartbeat": "get IKE heartbeat protocol parameters",
+  "get ike id-mode": "Show id Info",
+  "get ike ikeid-enumeration": "Show info of anti IKE ID emueration attack",
+  "get ike initial-contact": "Send initial contact",
+  "get ike member-sa-hold-time": "get hold time for dialup group member sa",
+  "get ike p1-proposal": "Show IKE Phase 1 Proposal",
+  "get ike p1-sec-level": "Show IKE predefined Phase 1 Proposal sets",
+  "get ike p2-proposal": "Show IKE Phase 2 Proposal",
+  "get ike p2-sec-level": "Show IKE predefined Phase 2 Proposal sets",
+  "get ike policy-checking": "Show peer policy checking status",
+  "get ike respond-bad-spi": "Respond to Bad Spi",
+  "get infranet": "Infranet Controller configuration",
+  "get infranet controller": "specify Infranet Controller related params",
+  "get infranet enforcer": "specify Infranet Enforcer related params",
+  "get interface": "show interfaces",
+  "get interface ethernet1": "ethernet1 interface",
+  "get interface ethernet2": "ethernet2 interface",
+  "get interface ethernet3": "ethernet3 interface",
+  "get interface ethernet4": "ethernet4 interface",
+  "get interface ethernet5": "ethernet5 interface",
+  "get interface wireless1": "0.0.0.0/0          Wzone1      0017.cbf3.27aa    -   D   -",
+  "get interface wireless2": "192.168.2.1/24     Trust       0017.cbf3.27ab    -   D   -",
+  "get interface wireless3": "0.0.0.0/0          DMZ         0017.cbf3.27ac    -   D   -",
+  "get interface wireless4": "0.0.0.0/0          Wzone2      0017.cbf3.27ad    -   D   -",
+  "get interface vlan1": "0.0.0.0/0          VLAN        0017.cbf3.27af    1   D   -",
+  "get interface null": "0.0.0.0/0          Null        N/A               -   U   0",
+  "get interface all": "show all interfaces",
+  "get interface Name": "IP Address         Zone        MAC            VLAN State VSD",
+  "get interface eth1": "192.168.1.1/24     Trust       0017.cbf3.27a2    -   U   -",
+  "get interface eth2": "0.0.0.0/0          DMZ         0017.cbf3.27a7    -   D   -",
+  "get interface eth3": "0.0.0.0/0          DMZ2        0017.cbf3.27ae    -   D   -",
+  "get interface eth4": "0.0.0.0/0          Untrust     0017.cbf3.27a8    -   D   -",
+  "get interface eth5": "0.0.0.0/0          Untrust     0017.cbf3.27a1    -   D   -",
+  "get ip": "get ip parameters",
+  "get ip tftp": "TFTP server",
+  "get ip-classification": "Show IP classification",
+  "get ip-classification zone": "Specify zone name",
+  "get ippool": "get ippool info",
+  "get ippool IPPool": "Start IP           End IP",
+  "get ipsec": "get ipsec information",
+  "get ipsec access-session": "access session information",
+  "get irdp": "show IRDP status",
+  "get irdp interface": "show interface IRDP status",
+  "get l2tp": "get l2tp information",
+  "get l2tp all": "show all l2tp tunnel",
+  "get l2tp default": "show default l2tp setting",
+  "get license-key": "get license key info",
+  "get license-key extended_key": ": 2QeElONr4QIdA+Ek9UpxzuSrLwJGLYJEUaRiXFkOphRc0tfnj7",
+  "get license-key Sessions:": "4064 sessions",
+  "get license-key Capacity:": "unlimited number of users",
+  "get license-key NSRP:": "Lite",
+  "get license-key Vsys:": "None",
+  "get license-key Vrouters:": "3 virtual routers",
+  "get license-key Zones:": "10 zones",
+  "get license-key VLANs:": "10 vlans",
+  "get license-key Drp:": "Enable",
+  "get license-key IDP:": "Disable",
+  "get license-key AV:": "Disable(0)",
+  "get license-key Anti-Spam:": "Disable(0)",
+  "get log": "show log info",
+  "get log asset-recovery": "show asset recovery info",
+  "get log cli": "display cli log entries",
+  "get log self": "show self log info",
+  "get log setting": "show log setting info",
+  "get log traffic": "show traffic log info",
+  "get mac-learn": "show mac learning table",
+  "get mac-learn interface": "physical interface",
+  "get memory": "show memory info",
+  "get memory all": "show all memory frags",
+  "get memory bin": "show memory bin",
+  "get memory error": "show all memory frags that have errors",
+  "get memory free": "show free memory",
+  "get memory used": "show used memory",
+  "get memory chunk": "show chunk (object pool) memory",
+  "get memory di": "show di memory",
+  "get memory ipc": "show ipc memory",
+  "get memory kernel": "show kernel memory",
+  "get memory module": "show memory module",
+  "get memory pool": "show pooled memory",
+  "get mip": "show all mips in a vsys or root",
+  "get mip all": "show all mips in all vsys",
+  "get nrtp": "show nrtp information",
+  "get nrtp counters": "statistics",
+  "get nrtp group": "multicast group members",
+  "get nrtp xmtq": "queue of packets waiting for ack",
+  "get nsmgmt": "show NSM agent status/configuration",
+  "get nsmgmt proto-dist": "protocol distribution settings",
+  "get nsrp": "show nsrp info",
+  "get nsrp cluster": "cluster units info",
+  "get nsrp counter": "nsrp counters",
+  "get nsrp group": "nsrp group info",
+  "get nsrp ha-link": "nsrp ha link info",
+  "get nsrp monitor": "nsrp monitored object info",
+  "get nsrp track-ip": "show track ip info",
+  "get nsrp vsd-group": "vsd group info",
+  "get ntp": "get ntp parameters",
+  "get os": "show task information",
+  "get os cost": "show os time distribution",
+  "get os flow": "show flow information",
+  "get os kernel": "show kernel information",
+  "get os misc": "show misc information",
+  "get os task": "show task information",
+  "get password-policy": "password policy",
+  "get performance": "get performance info",
+  "get performance cpu": "get cpu performance info",
+  "get performance session": "get session ramp-up rate",
+  "get pim": "show global PIM-SM information",
+  "get pim statistics": "show PIM-SM global statistics",
+  "get pki": "show the pki settings",
+  "get pki authority": "CA's authority references",
+  "get pki ldap": "Show the default LDAP server settings",
+  "get pki pre-prime": "display pre-calculated primes",
+  "get pki src-interface": "display source interface for pki traffic",
+  "get pki x509": "Show X509 certificate infomation",
+  "get policy": "show policy",
+  "get policy id": "show one policy",
+  "get policy all": "show all policies(including global policy)",
+  "get policy from": "from zone",
+  "get policy global": "show global policies",
+  "get ppp": "get PPP settings",
+  "get ppp profile": "get PPP profile related settings",
+  "get pppoe": "show pppoe configuration and statistics",
+  "get pppoe all": "show information for all instances",
+  "get pppoe configuration": "configuration options",
+  "get pppoe id": "show information for given id",
+  "get pppoe name": "the PPPoE instance",
+  "get pppoe statistics": "statistics information",
+  "get proxy-id": "vpn proxy-id setting",
+  "get rm": "show resource management info",
+  "get rm group": "show group info",
+  "get rm resource": "show resource info",
+  "get rm settings": "show resource manager settings",
+  "get route": "show routes in a vrouter",
+  "get route id": "show route for a specific route",
+  "get route ip": "show route for a specific ip",
+  "get route prefix": "show routes within the subnet",
+  "get route protocol": "show routes for a protocol",
+  "get route source": "show source routes",
+  "get route summary": "show route summary",
+  "get route ID": "IP-Prefix      Interface         Gateway   P Pref    Mtr     Vsys",
+  "get route *": "1     192.168.1.0/24           eth1         0.0.0.0   C    0      0     Root",
+  "get route 4": "192.168.2.1/32      wireless2         0.0.0.0   H    0      0     Root",
+  "get route 3": "192.168.2.0/24      wireless2         0.0.0.0   C    0      0     Root",
+  "get sa": "show security association",
+  "get sa active": "show active sa",
+  "get sa id": "show one security association",
+  "get sa inactive": "show inactive sa",
+  "get sa stat": "show feature statistics of sa",
+  "get sa-filter": "config debug message per SA filter",
+  "get scheduler": "show scheduler",
+  "get scheduler name": "show one schedule",
+  "get scheduler once": "show all one-time schedules",
+  "get scheduler recurrent": "show all recurrent schedules",
+  "get scp": "show SCP status",
+  "get service": "show service book",
+  "get service group": "service groups",
+  "get service pre-defined": "pre-defined services",
+  "get service timeout": "service timeout",
+  "get service user": "user-defined services",
+  "get service Name": "Proto        Port Group      Timeout(min)  Flag",
+  "get service ANY": "0     0/65535 other         default    Pre-defined",
+  "get service AOL": "6   5190/5194 remote             30    Pre-defined",
+  "get service BGP": "6         179 other              30    Pre-defined",
+  "get service CHARGEN": "17          19 other               1    Pre-defined",
+  "get service DHCP-Relay": "17          67 info seeking        1    Pre-defined",
+  "get service DISCARD": "17           9 other               1    Pre-defined",
+  "get service DNS": "17          53 info seeking        1    Pre-defined",
+  "get service ECHO": "17           7 other               1    Pre-defined",
+  "get service FINGER": "6          79 info seeking       30    Pre-defined",
+  "get service FTP": "6          21 remote             30    Pre-defined",
+  "get service FTP-Get": "6          21 remote             30    Pre-defined",
+  "get service FTP-Put": "6          21 remote             30    Pre-defined",
+  "get service GNUTELLA": "17   6346/6347 remote              1    Pre-defined",
+  "get service GOPHER": "6          70 info seeking       30    Pre-defined",
+  "get service GRE": "47     0/65535 remote             60    Pre-defined",
+  "get service GTP": "17        2123 remote             30    Pre-defined",
+  "get service H.323": "6        1720 remote             30    Pre-defined",
+  "get service HTTP": "6          80 info seeking        5    Pre-defined",
+  "get service HTTP-EXT": "6        7001 info seeking        5    Pre-defined",
+  "get service HTTPS": "6         443 security           30    Pre-defined",
+  "get service ICMP-ANY": "1     0/65535 other               1    Pre-defined",
+  "get service ICMP-INFO": "1     0/65535 other               1    Pre-defined",
+  "get service ICMP-TIMESTAMP": "1     0/65535 other               1    Pre-defined",
+  "get service IDENT": "6         113 other              30    Pre-defined",
+  "get service IKE": "17         500 security            1    Pre-defined",
+  "get service IKE-NAT": "17         500 security            3    Pre-defined",
+  "get service IMAP": "6         143 email              30    Pre-defined",
+  "get service IRC": "6   6660/6669 remote             30    Pre-defined",
+  "get service L2TP": "17        1701 remote              1    Pre-defined",
+  "get service LDAP": "6         389 info seeking       30    Pre-defined",
+  "get service LPR": "6         515 other              30    Pre-defined",
+  "get service MAIL": "6          25 email              30    Pre-defined",
+  "get service MGCP-CA": "17        2727 other             120    Pre-defined",
+  "get service MGCP-UA": "17        2427 other             120    Pre-defined",
+  "get service MS-AD-BR": "RPC           - other               1    Pre-defined",
+  "get service MS-AD-DRSUAPI": "RPC           - other               1    Pre-defined",
+  "get service MS-AD-DSROLE": "RPC           - other               1    Pre-defined",
+  "get service MS-AD-DSSETUP": "RPC           - other               1    Pre-defined",
+  "get service MS-DTC": "RPC           - other               1    Pre-defined",
+  "get service MS-EXCHANGE-DATABASE": "RPC           - other              30    Pre-defined",
+  "get service MS-EXCHANGE-DIRECTORY": "RPC           - other              30    Pre-defined",
+  "get service MS-EXCHANGE-INFO-STORE": "RPC           - other              30    Pre-defined",
+  "get service MS-EXCHANGE-MTA": "RPC           - other              30    Pre-defined",
+  "get service MS-EXCHANGE-STORE": "RPC           - other              30    Pre-defined",
+  "get service MS-EXCHANGE-SYSATD": "RPC           - other              30    Pre-defined",
+  "get service MS-FRS": "RPC           - other               1    Pre-defined",
+  "get service MS-IIS-COM": "RPC           - other               1    Pre-defined",
+  "get service MS-IIS-IMAP4": "RPC           - other               1    Pre-defined",
+  "get service MS-IIS-INETINFO": "RPC           - other               1    Pre-defined",
+  "get service MS-IIS-NNTP": "RPC           - other               1    Pre-defined",
+  "get service MS-IIS-POP3": "RPC           - other               1    Pre-defined",
+  "get service MS-IIS-SMTP": "RPC           - other               1    Pre-defined",
+  "get service MS-ISMSERV": "RPC           - other               1    Pre-defined",
+  "get service MS-MESSENGER": "RPC           - other              30    Pre-defined",
+  "get service MS-MQQM": "RPC           - other               1    Pre-defined",
+  "get service MS-NETLOGON": "RPC           - other               1    Pre-defined",
+  "get service MS-RPC-ANY": "RPC           - other               1    Pre-defined",
+  "get service MS-RPC-EPM": "17         135 remote              1    Pre-defined",
+  "get service MS-SCHEDULER": "RPC           - other               1    Pre-defined",
+  "get service MS-SQL": "6        1433 other              30    Pre-defined",
+  "get service MS-WIN-DNS": "RPC           - other               1    Pre-defined",
+  "get service MS-WINS": "RPC           - other               1    Pre-defined",
+  "get service MSN": "6        1863 remote             30    Pre-defined",
+  "get service NBDS": "17         138 remote              1    Pre-defined",
+  "get service NBNAME": "17         137 remote              1    Pre-defined",
+  "get service NetMeeting": "6        1720 remote             30    Pre-defined",
+  "get service NFS": "17         111 remote             40    Pre-defined",
+  "get service NNTP": "6         119 info seeking       30    Pre-defined",
+  "get service NSM": "17          69 other               1    Pre-defined",
+  "get service NTP": "17         123 other               1    Pre-defined",
+  "get service OSPF": "89     0/65535 other               1    Pre-defined",
+  "get service PC-Anywhere": "17        5632 remote              1    Pre-defined",
+  "get service PING": "1     0/65535 other               1    Pre-defined",
+  "get service POP3": "6         110 email              30    Pre-defined",
+  "get service PPTP": "6        1723 security           30    Pre-defined",
+  "get service RADIUS": "17   1812/1813 other               1    Pre-defined",
+  "get service REXEC": "6         512 remote             30    Pre-defined",
+  "get service RIP": "17         520 other               1    Pre-defined",
+  "get service RLOGIN": "6         513 remote             30    Pre-defined",
+  "get service RSH": "6         514 remote             30    Pre-defined",
+  "get service RTSP": "6         554 info seeking       30    Pre-defined",
+  "get service SCTP-ANY": "132     0/65535 other               1    Pre-defined",
+  "get service SIP": "17        5060 other               1    Pre-defined",
+  "get service SMB": "6         139 remote             30    Pre-defined",
+  "get service SMTP": "6          25 email              30    Pre-defined",
+  "get service SNMP": "17         161 other               1    Pre-defined",
+  "get service SSH": "6          22 security           30    Pre-defined",
+  "get service SUN-RPC": "RPC           - other               1    Pre-defined",
+  "get service SUN-RPC-ANY": "RPC           - other               1    Pre-defined",
+  "get service SUN-RPC-MOUNTD": "RPC           - other              30    Pre-defined",
+  "get service SUN-RPC-NFS": "RPC           - other              40    Pre-defined",
+  "get service SUN-RPC-NLOCKMGR": "RPC           - other               1    Pre-defined",
+  "get service SUN-RPC-PORTMAPPER": "17         111 remote             40    Pre-defined",
+  "get service SUN-RPC-RQUOTAD": "RPC           - other              30    Pre-defined",
+  "get service SUN-RPC-RSTATD": "RPC           - other              30    Pre-defined",
+  "get service SUN-RPC-RUSERD": "RPC           - other              30    Pre-defined",
+  "get service SUN-RPC-SADMIND": "RPC           - other              30    Pre-defined",
+  "get service SUN-RPC-SPRAYD": "RPC           - other              30    Pre-defined",
+  "get service SUN-RPC-STATUS": "RPC           - other              30    Pre-defined",
+  "get service SUN-RPC-WALLD": "RPC           - other              30    Pre-defined",
+  "get service SUN-RPC-YPBIND": "RPC           - other              30    Pre-defined",
+  "get service SYSLOG": "17         514 other               1    Pre-defined",
+  "get service TALK": "17     517/518 other               1    Pre-defined",
+  "get service TCP-ANY": "6     0/65535 other              30    Pre-defined",
+  "get service TELNET": "6          23 remote             30    Pre-defined",
+  "get service TFTP": "17          69 remote              1    Pre-defined",
+  "get service TRACEROUTE": "1     0/65535 other               1    Pre-defined",
+  "get service UDP-ANY": "17     0/65535 other               1    Pre-defined",
+  "get service UUCP": "17         540 remote              1    Pre-defined",
+  "get service VNC": "6        5800 other              30    Pre-defined",
+  "get service WAIS": "6         210 info seeking       30    Pre-defined",
+  "get service WHOIS": "6          43 info seeking       30    Pre-defined",
+  "get service WINFRAME": "6        1494 remote             30    Pre-defined",
+  "get service X-WINDOWS": "6   6000/6063 remote             30    Pre-defined",
+  "get service YMSG": "6        5050 remote             30    Pre-defined",
+  "get service MGCP": "2 Media Gateway Control Protocol  Pre-defined",
+  "get service MS-AD": "4 Microsoft Active Directory      Pre-defined",
+  "get service MS-EXCHANGE": "6 Microsoft Exchange              Pre-defined",
+  "get service MS-IIS": "6 Microsoft IIS Server            Pre-defined",
+  "get service VOIP": "5 VOIP Service Group              Pre-defined",
+  "get session": "show all sessions",
+  "get session dst-ip": "destination ip address",
+  "get session dst-mac": "destination mac address",
+  "get session dst-port": "destination port number or range",
+  "get session id": "show sessions with id",
+  "get session ike-nat": "show ike-nat ALG info",
+  "get session protocol": "protocol number or range",
+  "get session rm": "show sessions for resource management",
+  "get session service": "show sessions with service type",
+  "get session src-ip": "source ip address",
+  "get session src-mac": "source mac address",
+  "get session src-port": "source port number or range",
+  "get session tunnel": "show tunnel sessions",
+  "get session vsd-id": "get vsd-id specified sessions",
+  "get snmp": "show SNMP information",
+  "get snmp auth-trap": "Get information about the SNMP AuthTraps",
+  "get snmp community": "Get information about a community",
+  "get snmp settings": "Get information about the SNMP settings",
+  "get snmp statistics": "Get information about the SNMP statistics",
+  "get snmpwalk": "snmp walk",
+  "get snmpwalk frdte": "show snmp frdte tables",
+  "get socket": "show socket info",
+  "get socket id": "socket id",
+  "get socket Socket": "Type   Remote Mac    Local Mac    Protocol",
+  "get socket 0": "tcp4/6  listen     ::                   0    ::                 80",
+  "get socket 1": "tcp4/6  listen     ::                   0    ::                443",
+  "get socket 2": "tcp4/6  listen     ::                   0    ::                 23",
+  "get socket 3": "tcp4/6  listen     ::                   0    ::                 22",
+  "get socket 34": "tcp     close      0.0.0.0              0    0.0.0.0             0",
+  "get socket 59": "tcp     open       192.168.1.33     42922    192.168.1.1        22",
+  "get socket 64": "udp4/6  open       ::                   0    ::                500",
+  "get socket 65": "udp4/6  open       ::                   0    ::               4500",
+  "get socket 66": "udp4/6  open       ::                   0    ::                500",
+  "get socket 67": "udp4/6  open       ::                   0    ::               4500",
+  "get socket 68": "udp     open       0.0.0.0              0    0.0.0.0           161",
+  "get socket 320": "raw     0.0.0.0           0.0.0.0          01h",
+  "get socket 322": "raw     0.0.0.0           0.0.0.0          01h",
+  "get socket 321": "eth     000000000000  000000000000 0806h",
+  "get ssh": "show SSH status",
+  "get ssh host-key": "display host key",
+  "get ssh pka-dsa": "view admin's PKA keys",
+  "get ssh report": "SSH report for entire device",
+  "get ssh Admin": "Ip Addr         Vsys       Auth Method Service",
+  "get ssh netscreen": "192.168.1.33    Root       password    console",
+  "get ssid": "display SSID information",
+  "get ssid Supp-": "Client-    Authen-",
+  "get ssid Name": "ression   Isolation   tication    Cipher  Interface   Auth-server",
+  "get ssl": "show ssl info",
+  "get ssl ca-list": "currently available ca",
+  "get ssl cert-list": "currently available certs",
+  "get syslog": "show syslog information",
+  "get system": "show system info",
+  "get system version": "show system version info",
+  "get tech-support": "show tech support information",
+  "get tech-support ID": "IP-Prefix      Interface         Gateway   P Pref    Mtr     Vsys",
+  "get tech-support NAME": "SIZE SYS_MEM   ALLOCMEM NALLOC  NFREE     MAX",
+  "get tech-support DM": "40644          0      0    572      0        -1",
+  "get tech-support Routing": "16436         96      8   1083      0        -1",
+  "get tech-support idp": "598484     377116  54092   7723      0  10362880",
+  "get tech-support net": "0          0      0      0      0        -1",
+  "get tech-support NET-PAK": "0          0      0      0      0  24117248",
+  "get tech-support PKI-IKE": "195736      45632    628   1220    153        -1",
+  "get tech-support dmhash": "20       8220          0      0    341     -1",
+  "get tech-support dm": "32       8208        160      5    222     -1",
+  "get tech-support sip-alg-rm-hash": "8          0          0      0      0     -1",
+  "get tech-support sip-alg-tsx": "116          0          0      0      0     -1",
+  "get tech-support sip-alg-call": "1040          0          0      0      0     -1",
+  "get tech-support v6-acl-info": "32          0          0      0      0     -1",
+  "get tech-support acl-item": "32          0          0      0      0     -1",
+  "get tech-support arp": "100       8148        100      1     77   1024",
+  "get tech-support xlate-ctx": "36          0          0      0      0     48",
+  "get tech-support dip-in": "44          0          0      0      0     16",
+  "get tech-support tcp": "436       7956       2180      5     13     -1",
+  "get tech-support Session": "40          0          0      0      0   2032",
+  "get tech-support vlsm": "20       8220       3120    156    185     -1",
+  "get tech-support name": "pool quota      in use     failed   heap quota",
+  "get tech-support tiny": "01f27d40   136064     256    200    200      16328          0",
+  "get tech-support small": "01f568a0   468064     512    500    500        649          0",
+  "get tech-support median": "01fdf4a0  1192064     768   1000   1000        750          0",
+  "get tech-support big": "020e2e40   664864    1792    300    300       1953          0",
+  "get tech-support large": "02179fe0   226064    4096     50     50          0          0",
+  "get tech-support huge": "021af680    96464    9216     10     10          0          0",
+  "get tech-support giant": "021c6b40    67296   16384      4      4          0          0",
+  "get tech-support &tcp_input_queue": "length: 0",
+  "get tech-support &arp_req_ingress_queue": "length: 0",
+  "get tech-support &arp_req_egress_queue": "length: 0",
+  "get tech-support &l2tp_input_queue": "length: 0",
+  "get tech-support out-nsrp": "256    0          0          0          0     0",
+  "get tech-support out-high": "256    0          0          0          0     0",
+  "get tech-support out-norm": "256    0      11041      11041          0     5",
+  "get tech-support out-loop": "256    0          0          0          0     0",
+  "get tech-support reinject": "256    0          0          0          0     0",
+  "get tech-support in": "9/ 0  256    0          0          0          0     0 SELF_APP_CLT_TRACK",
+  "get tech-support root": "206          0          0          0",
+  "get tech-support asp": "1857          0          0          0",
+  "get tech-support DI": "1651          0          0          0",
+  "get tech-support rsm": "291          0          0          0",
+  "get tech-support flash:/envar.rec": "64",
+  "get tech-support flash:/burnin_log1": "20480",
+  "get tech-support flash:/burnin_log0": "20480",
+  "get tech-support flash:/license.key": "364",
+  "get tech-support flash:/ns_sys_config": "1324",
+  "get tech-support flash:/dhcpservl.txt": "52",
+  "get tech-support flash:/prngseed.bin": "32",
+  "get tech-support 59:": "2( 0  2)    58:  2( 0  2)    57:  2( 0  2)    56:  2( 0  2)",
+  "get tech-support 55:": "2( 0  2)    54:  2( 0  2)    53:  2( 0  2)    52:  2( 0  2)",
+  "get tech-support 51:": "2( 0  2)    50:  2( 0  2)    49:  2( 0  2)    48:  3( 0  3)",
+  "get tech-support 47:": "2( 0  2)    46:  2( 0  2)    45:  2( 0  2)    44:  2( 0  2)",
+  "get tech-support 43:": "2( 0  2)    42:  2( 0  2)    41:  2( 0  2)    40:  2( 0  2)",
+  "get tech-support 39:": "2( 0  2)    38:  2( 0  2)    37:  2( 0  2)    36:  2( 0  2)",
+  "get tech-support 35:": "2( 0  2)    34:  2( 0  2)    33:  2( 0  2)    32:  2( 0  2)",
+  "get tech-support 31:": "2( 0  2)    30:  2( 0  2)    29:  2( 0  2)    28:  2( 0  2)",
+  "get tech-support 27:": "2( 0  2)    26:  2( 0  2)    25:  2( 0  2)    24:  2( 0  2)",
+  "get tech-support 23:": "2( 0  2)    22:  2( 0  2)    21:  2( 0  2)    20:  2( 0  2)",
+  "get tech-support 19:": "2( 0  2)    18:  2( 0  2)    17: N/A          16: N/A",
+  "get tech-support 15:": "2( 0  2)    14:  2( 0  2)    13:  2( 0  2)    12:  2( 0  2)",
+  "get tech-support 11:": "2( 0  2)    10:  2( 0  2)     9:  2( 0  2)     8:  2( 0  2)",
+  "get tech-support 7:": "2( 0  2)     6:  2( 0  2)     5:  2( 0  2)     4:  2( 0  2)",
+  "get tech-support 3:": "2( 0  2)     2:  2( 0  2)     1:  2( 0  2)     0:  2( 0  2)",
+  "get tech-support 0:": "64  1:      159  2:      148  3:       83  4:       64  5:       75",
+  "get tech-support 6:": "78  7:        0  8:        0  9:        0 10:        0 11:        0",
+  "get tech-support 12:": "0 13:        0 14:        0 15:        0 16:        0 17:        0",
+  "get tech-support 18:": "0 19:        0 20:        0 21:        0 22:        0 23:        0",
+  "get tech-support 24:": "4 25:        1 26:        2 27:        2 28:        2 29:        2",
+  "get tech-support 30:": "2 31:        2 32:        2 33:        2 34:        2 35:        5",
+  "get tech-support 36:": "1 37:        4 38:        7 39:        9 40:        3 41:        4",
+  "get tech-support 42:": "2 43:        3 44:       17 45:        1 46:        6 47:        3",
+  "get tech-support 48:": "2 49:        2 50:        2 51:        2 52:        2 53:        2",
+  "get tech-support 54:": "2 55:        2 56:        2 57:        2 58:        2 59:        2",
+  "get tech-support Default-vrouter:": "Yes",
+  "get tech-support Shared-vrouter:": "Yes",
+  "get tech-support nsrp-config-sync:": "Yes",
+  "get tech-support Source-Based-Routing:": "Disabled",
+  "get tech-support SIBR-Routing:": "Disabled",
+  "get tech-support Ignore-Subnet-Conflict:": "Disabled",
+  "get tech-support ECMP-Routing:": "Disabled",
+  "get tech-support *": "1     192.168.1.0/24           eth1         0.0.0.0   C    0      0     Root",
+  "get tech-support 4": "192.168.2.1/32      wireless2         0.0.0.0   H    0      0     Root",
+  "get tech-support 3": "192.168.2.0/24      wireless2         0.0.0.0   C    0      0     Root",
+  "get tech-support Auto-exporting:": "Disabled",
+  "get tech-support System-Default-route:": "Not present",
+  "get tech-support Id": ":   0                 Auth Server   : Local",
+  "get tech-support Type": ": Local        Idle Timeout  :   10",
+  "get tech-support connections": "0 | policy deny            0 | mp fail                0",
+  "get tech-support IDX": "ID num\tX509 Certificate Subject Distinguish Name",
+  "get tech-support Primary": ":              0.0.0.0, Src Interface: Null",
+  "get tech-support Secondary:": "0.0.0.0, Src Interface: Null",
+  "get tech-support Ternary": ":              0.0.0.0, Src Interface: Null",
+  "get tech-support IP": "Mac          VR/Interface  State   Age  Retry  PakQue  Sess_cnt",
+  "get tech-support 192.168.1.33": "00e04c680110         trust-vr/eth1    VLD   954      0       0     1",
+  "get tech-support SESS_CR": "0            0            0",
+  "get tech-support SESS_CL": "0            0            0",
+  "get tech-support SESS_CH": "0            0            0",
+  "get tech-support CMD": "0            0            0",
+  "get tech-support SYS_CFG": "0            0            0",
+  "get tech-support FILE": "0            0            0",
+  "get tech-support CMD_WEB": "0            0            0",
+  "get tech-support SAVE": "0            0            0",
+  "get tech-support SPI": "0            0            0",
+  "get tech-support ARP": "0            0            0",
+  "get tech-support HEALTH": "0            0            0",
+  "get tech-support EMW": "0            0            0",
+  "get tech-support 2SYNC": "0            0            0",
+  "get tech-support DL_CFG": "0            0            0",
+  "get tech-support L2TP_NA": "0            0            0",
+  "get tech-support L2TP_TD": "0            0            0",
+  "get tech-support L2TP_CC": "0            0            0",
+  "get tech-support L2TP_CD": "0            0            0",
+  "get tech-support PKI_SYN": "0            0            0",
+  "get tech-support VPN_SEQ": "0            0            0",
+  "get tech-support DNS": "0            0            0",
+  "get tech-support SD": "0            0            0",
+  "get tech-support DHCP": "0            0            0",
+  "get tech-support PPP": "0            0            0",
+  "get tech-support L2TP_DF": "0            0            0",
+  "get tech-support NSRP_SYN": "0            0            0",
+  "get tech-support SD_SYN": "0            0            0",
+  "get tech-support DNS_SYN": "0            0            0",
+  "get tech-support GATE_CR": "0            0            0",
+  "get tech-support SECURE_ID": "0            0            0",
+  "get tech-support RESULT_REPORT": "0            0            0",
+  "get tech-support SYS_CFG_SAVE": "0            0            0",
+  "get tech-support AT_SYNC": "0            0            0",
+  "get tech-support AT_RT_SYNC": "0            0            0",
+  "get tech-support SSH_PKA": "0            0            0",
+  "get tech-support DHCP_CLIENT": "0            0            0",
+  "get tech-support IKE_P1_SA": "0            0            0",
+  "get tech-support ST_CLOSE_SESS": "0            0            0",
+  "get tech-support ST_UPDATE_SESS": "0            0            0",
+  "get tech-support ST_CREATE_SESS": "0            0            0",
+  "get tech-support ST_VPN_SEQS": "0            0            0",
+  "get tech-support ST_SYNC_ARP": "0            0            0",
+  "get tech-support CFG_DIFF": "0            0            0",
+  "get tech-support RM": "0            0            0",
+  "get tech-support SIP": "0            0            0",
+  "get tech-support TIME_REQ": "0            0            0",
+  "get tech-support TIME_REP": "0            0            0",
+  "get tech-support DI_DB_UPDATE": "0            0            0",
+  "get tech-support RT_PPPOE": "0            0            0",
+  "get tech-support PPPOE": "0            0            0",
+  "get tech-support RPC_INSERT_MAP": "0            0            0",
+  "get tech-support RPC_CLEAR_MAP_TABLE": "0            0            0",
+  "get tech-support H323": "0            0            0",
+  "get tech-support XLATE_CTX": "0            0            0",
+  "get tech-support RT_RTSP": "0            0            0",
+  "get tech-support RTSP": "0            0            0",
+  "get tech-support DIP_IN": "0            0            0",
+  "get tech-support H323_IN": "0            0            0",
+  "get tech-support PPTP": "0            0            0",
+  "get tech-support SCCP": "0            0            0",
+  "get tech-support NDP": "0            0            0",
+  "get tech-support MGCP": "0            0            0",
+  "get tech-support CREATE_GTP": "0            0            0",
+  "get tech-support DELETE_GTP": "0            0            0",
+  "get tech-support UPDATE_GTP": "0            0            0",
+  "get tech-support RT_DOT1X": "0            0            0",
+  "get tech-support DOT1X": "0            0            0",
+  "get tech-support extended_key": ": 2QeElONr4QIdA+Ek9UpxzuSrLwJGLYJEUaRiXFkOphRc0tfnj7",
+  "get tech-support Sessions:": "4064 sessions",
+  "get tech-support Capacity:": "unlimited number of users",
+  "get tech-support NSRP:": "Lite",
+  "get tech-support Vsys:": "None",
+  "get tech-support Vrouters:": "3 virtual routers",
+  "get tech-support Zones:": "10 zones",
+  "get tech-support VLANs:": "10 vlans",
+  "get tech-support Drp:": "Enable",
+  "get tech-support IDP:": "Disable",
+  "get tech-support AV:": "Disable(0)",
+  "get tech-support Anti-Spam:": "Disable(0)",
+  "get tech-support Interface": "In-Pkt     Out-Pkt    Cachemiss  Protocol",
+  "get tech-support Flags:": "F - Forwarding, U - Pruned, D - Down, B - Backup, T - Registering",
+  "get tech-support Source": "Group              Iif -> Oif-List",
+  "get timer": "show timer info",
+  "get traffic-shaping": "show traffic shaping info",
+  "get traffic-shaping dscp-class-selector": "dscp class selector behavior",
+  "get traffic-shaping interface": "traffic shaping info for an interface",
+  "get traffic-shaping ip_precedence": "priority to IP precedence (TOS) mapping",
+  "get traffic-shaping mode": "traffic shaping mode",
+  "get traffic-shaping statistics": "traffic shaping statistics",
+  "get url": "show url filter information",
+  "get url all": "show root and vsys url information",
+  "get url vsys-name": "show vsys url information",
+  "get url Name:": "<Undefined>",
+  "get url Port:": "15868",
+  "get user": "show user",
+  "get user all": "show all user",
+  "get user id": "show one user",
+  "get user-group": "user group settings",
+  "get user-group all": "all user groups",
+  "get user-group external": "external user groups",
+  "get user-group id": "user group information by id",
+  "get user-group local": "local database user groups",
+  "get vip": "show virtual IP info",
+  "get vip server": "show vip server status",
+  "get vip session": "show vip session table",
+  "get vpn": "show vpn session",
+  "get vpn auto": "auto vpn session",
+  "get vpn manual": "manual vpn session",
+  "get vpn proxy-id": "vpn proxy-id configuration",
+  "get vpn Name": "Gateway         Interface  Lcl SPI  Rmt SPI  Algorithm        Monitor Tunnel ID",
+  "get vpn-group": "Keyword for showing vpn group setup",
+  "get vpn-group id": "Keyword for show specific vpn group of ID",
+  "get vpnmonitor": "show vpn monitor parameters",
+  "get vrouter": "show virtual router info",
+  "get vrouter *": "2 trust-vr        Root            shared      4/max       0/max",
+  "get webauth": "webauth settings",
+  "get webauth banner": "get banner for webauth success",
+  "get webauth Id": ":   0                 Auth Server   : Local",
+  "get webauth Type": ": Local        Idle Timeout  :   10",
+  "get webtrends": "show webtrends information",
+  "get wlan": "get wireless AP radio information",
+  "get wlan acl": "get AP access control list",
+  "get xauth": "get xauth information",
+  "get xauth active": "list active xauth logins",
+  "get xauth client": "show xauth client global setting",
+  "get xauth default": "show default xauth setting",
+  "get xauth lifetime": "maximum xauth session lifetime",
+  "get xauth server": "show xauth server global setting",
+  "get xlate": "show xlate ctx info",
+  "get xlate ip": "port   x_ip            x_port port_cnt dip_id ref_cnt",
+  "get zone": "configure zone",
+  "get zone Null": "Null zone",
+  "get zone Trust": "Trust zone",
+  "get zone Untrust": "Untrust zone",
+  "get zone Self": "Self zone",
+  "get zone Global": "Global zone",
+  "get zone MGT": "MGT zone",
+  "get zone DMZ": "DMZ zone",
+  "get zone DMZ2": "DMZ2 zone",
+  "get zone Wzone1": "Wzone1 zone",
+  "get zone Wzone2": "Wzone2 zone",
+  "get zone Untrust-Tun": "Untrust-Tun zone",
+  "get zone V1-Null": "V1-Null zone",
+  "get zone V1-Trust": "V1-Trust zone",
+  "get zone V1-Untrust": "V1-Untrust zone",
+  "get zone VLAN": "VLAN zone",
+  "get zone all": "show all zone in system",
+  "get zone id": "zone id"
+ },
+ "set_children": [
+  [
+   "address",
+   "define address book entry"
+  ],
+  [
+   "admin",
+   "admin command"
+  ],
+  [
+   "alarm",
+   "set alarm parameters"
+  ],
+  [
+   "alg",
+   "attach alg"
+  ],
+  [
+   "alias",
+   "set alias"
+  ],
+  [
+   "arp",
+   "set arp entries"
+  ],
+  [
+   "attack",
+   "set attack"
+  ],
+  [
+   "auth",
+   "user authentication settings"
+  ],
+  [
+   "auth-server",
+   "authentication server settings"
+  ],
+  [
+   "clock",
+   "system clock adjustment"
+  ],
+  [
+   "common-criteria",
+   "Common Criteria function"
+  ],
+  [
+   "config",
+   "set/unset config"
+  ],
+  [
+   "console",
+   "console parameters"
+  ],
+  [
+   "dbuf",
+   "set debug buffer"
+  ],
+  [
+   "di",
+   "set deep inspection parameters"
+  ],
+  [
+   "dip",
+   "port-translated dip attribute & dip group configuration"
+  ],
+  [
+   "dns",
+   "dns configuration"
+  ],
+  [
+   "domain",
+   "domain name"
+  ],
+  [
+   "envar",
+   "set environment variables"
+  ],
+  [
+   "failover",
+   "set failover command"
+  ],
+  [
+   "ffilter",
+   "flow filter configuration"
+  ],
+  [
+   "fips-mode",
+   "FIPS mode function"
+  ],
+  [
+   "firewall",
+   "enable firewall protection"
+  ],
+  [
+   "flow",
+   "flow configuration"
+  ],
+  [
+   "group",
+   "define address/service groups"
+  ],
+  [
+   "group-expression",
+   "group expression details"
+  ],
+  [
+   "hostname",
+   "name of this host"
+  ],
+  [
+   "ike",
+   "config Internet Key Exchange"
+  ],
+  [
+   "infranet",
+   "Infranet Controller configuration"
+  ],
+  [
+   "interface",
+   "interface command"
+  ],
+  [
+   "ip",
+   "set ip parameters"
+  ],
+  [
+   "ippool",
+   "ippool settings"
+  ],
+  [
+   "ipsec",
+   "set ipsec access session"
+  ],
+  [
+   "l2tp",
+   "l2tp configuration"
+  ],
+  [
+   "license-key",
+   "license-key"
+  ],
+  [
+   "log",
+   "set log config"
+  ],
+  [
+   "mac",
+   "configure static mac entry into mac learning table"
+  ],
+  [
+   "nsmgmt",
+   "set NSM agent configuration"
+  ],
+  [
+   "nsrp",
+   "NetScreen Redundancy Protocol command"
+  ],
+  [
+   "ntp",
+   "set ntp parameters"
+  ],
+  [
+   "password-policy",
+   "password policy"
+  ],
+  [
+   "pki",
+   "PKI Configuration"
+  ],
+  [
+   "policy",
+   "policy configuration"
+  ],
+  [
+   "ppp",
+   "set PPP settings"
+  ],
+  [
+   "pppoe",
+   "pppoe configuration"
+  ],
+  [
+   "proxy-id",
+   "vpn proxy-id setting"
+  ],
+  [
+   "sa-filter",
+   "config debug message per SA filter"
+  ],
+  [
+   "scheduler",
+   "scheduler parameters"
+  ],
+  [
+   "scp",
+   "set SCP"
+  ],
+  [
+   "service",
+   "service configuration"
+  ],
+  [
+   "snmp",
+   "snmp command"
+  ],
+  [
+   "ssh",
+   "set SSH"
+  ],
+  [
+   "ssid",
+   "set ssid option"
+  ],
+  [
+   "ssl",
+   "set ssl configuration"
+  ],
+  [
+   "syslog",
+   "syslog configuration"
+  ],
+  [
+   "tftp",
+   "tftp settings"
+  ],
+  [
+   "timer",
+   "timer configuration"
+  ],
+  [
+   "traffic-shaping",
+   "set traffic shaping info"
+  ],
+  [
+   "url",
+   "Web filtering configuration"
+  ],
+  [
+   "user",
+   "user database"
+  ],
+  [
+   "user-group",
+   "user group settings"
+  ],
+  [
+   "vip",
+   "virtual ip configuration"
+  ],
+  [
+   "vpn",
+   "vpn configuration"
+  ],
+  [
+   "vpn-group",
+   "Keyword for define vpn group"
+  ],
+  [
+   "vpnmonitor",
+   "vpn monitor parameters"
+  ],
+  [
+   "vrouter",
+   "configure vrouter"
+  ],
+  [
+   "webauth",
+   "webauth settings"
+  ],
+  [
+   "webtrends",
+   "webtrends configuration"
+  ],
+  [
+   "wlan",
+   "set wireless AP radio parameters"
+  ],
+  [
+   "xauth",
+   "xauth configuration"
+  ],
+  [
+   "zone",
+   "configure security zone"
+  ]
+ ],
+ "unset_children": [
+  [
+   "address",
+   "define address book entry"
+  ],
+  [
+   "admin",
+   "admin command"
+  ],
+  [
+   "alarm",
+   "set alarm parameters"
+  ],
+  [
+   "alg",
+   "attach alg"
+  ],
+  [
+   "alias",
+   "set alias"
+  ],
+  [
+   "all",
+   "restore all system default parameters"
+  ],
+  [
+   "arp",
+   "set arp entries"
+  ],
+  [
+   "attack",
+   "set attack"
+  ],
+  [
+   "auth",
+   "user authentication settings"
+  ],
+  [
+   "auth-server",
+   "authentication server settings"
+  ],
+  [
+   "clock",
+   "system clock adjustment"
+  ],
+  [
+   "common-criteria",
+   "Common Criteria function"
+  ],
+  [
+   "config",
+   "set/unset config"
+  ],
+  [
+   "console",
+   "console parameters"
+  ],
+  [
+   "dbuf",
+   "set debug buffer"
+  ],
+  [
+   "di",
+   "set deep inspection parameters"
+  ],
+  [
+   "dip",
+   "port-translated dip attribute & dip group configuration"
+  ],
+  [
+   "dns",
+   "dns configuration"
+  ],
+  [
+   "domain",
+   "domain name"
+  ],
+  [
+   "envar",
+   "set environment variables"
+  ],
+  [
+   "failover",
+   "set failover command"
+  ],
+  [
+   "ffilter",
+   "flow filter configuration"
+  ],
+  [
+   "fips-mode",
+   "FIPS mode function"
+  ],
+  [
+   "firewall",
+   "enable firewall protection"
+  ],
+  [
+   "flow",
+   "flow configuration"
+  ],
+  [
+   "group",
+   "define address/service groups"
+  ],
+  [
+   "group-expression",
+   "group expression details"
+  ],
+  [
+   "hostname",
+   "name of this host"
+  ],
+  [
+   "ike",
+   "config Internet Key Exchange"
+  ],
+  [
+   "infranet",
+   "Infranet Controller configuration"
+  ],
+  [
+   "interface",
+   "interface command"
+  ],
+  [
+   "ip",
+   "set ip parameters"
+  ],
+  [
+   "ippool",
+   "ippool settings"
+  ],
+  [
+   "ipsec",
+   "set ipsec access session"
+  ],
+  [
+   "l2tp",
+   "l2tp configuration"
+  ],
+  [
+   "license-key",
+   "license-key"
+  ],
+  [
+   "log",
+   "set log config"
+  ],
+  [
+   "mac",
+   "configure static mac entry into mac learning table"
+  ],
+  [
+   "nsmgmt",
+   "set NSM agent configuration"
+  ],
+  [
+   "nsrp",
+   "NetScreen Redundancy Protocol command"
+  ],
+  [
+   "ntp",
+   "set ntp parameters"
+  ],
+  [
+   "password-policy",
+   "password policy"
+  ],
+  [
+   "pki",
+   "PKI Configuration"
+  ],
+  [
+   "policy",
+   "policy configuration"
+  ],
+  [
+   "ppp",
+   "set PPP settings"
+  ],
+  [
+   "pppoe",
+   "pppoe configuration"
+  ],
+  [
+   "proxy-id",
+   "vpn proxy-id setting"
+  ],
+  [
+   "sa-filter",
+   "config debug message per SA filter"
+  ],
+  [
+   "scheduler",
+   "scheduler parameters"
+  ],
+  [
+   "scp",
+   "set SCP"
+  ],
+  [
+   "service",
+   "service configuration"
+  ],
+  [
+   "snmp",
+   "snmp command"
+  ],
+  [
+   "ssh",
+   "set SSH"
+  ],
+  [
+   "ssid",
+   "set ssid option"
+  ],
+  [
+   "ssl",
+   "set ssl configuration"
+  ],
+  [
+   "syslog",
+   "syslog configuration"
+  ],
+  [
+   "tftp",
+   "tftp settings"
+  ],
+  [
+   "timer",
+   "timer configuration"
+  ],
+  [
+   "traffic-shaping",
+   "set traffic shaping info"
+  ],
+  [
+   "url",
+   "Web filtering configuration"
+  ],
+  [
+   "user",
+   "user database"
+  ],
+  [
+   "user-group",
+   "user group settings"
+  ],
+  [
+   "vendor-def",
+   "restore vendor default setting"
+  ],
+  [
+   "vip",
+   "virtual ip configuration"
+  ],
+  [
+   "vpn",
+   "vpn configuration"
+  ],
+  [
+   "vpn-group",
+   "Keyword for define vpn group"
+  ],
+  [
+   "vpnmonitor",
+   "vpn monitor parameters"
+  ],
+  [
+   "vrouter",
+   "configure vrouter"
+  ],
+  [
+   "webauth",
+   "webauth settings"
+  ],
+  [
+   "webtrends",
+   "webtrends configuration"
+  ],
+  [
+   "wlan",
+   "set wireless AP radio parameters"
+  ],
+  [
+   "xauth",
+   "xauth configuration"
+  ],
+  [
+   "zone",
+   "configure security zone"
+  ]
+ ]
+}

@@ -11,3 +11,15 @@ backups/
 # python
 __pycache__/
 *.pyc
+
+# device database (now stores SSH passwords, plus addresses and users)
+fw_data.db
+fw_data.db-wal
+fw_data.db-shm
+nsm_device_keys.json
+# packet captures (lab traffic, kept out of git like captures/)
+*.pcap
+legacy-python-backup.tgz
+/nsm
+/nsmd
+/fwtool
