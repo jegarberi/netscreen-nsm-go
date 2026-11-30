@@ -417,6 +417,8 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 		s.handleManageClear(w, r)
 	case "/manage/push":
 		s.handleManagePush(w, r)
+	case "/nsm/devices/delete":
+		s.handleNSMDeleteDevices(w, r)
 	default:
 		sendText(w, 404, "not found", "")
 	}

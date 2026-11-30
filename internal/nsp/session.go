@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -302,6 +303,35 @@ func (s *DeviceKeyStore) Get(id [DeviceIDLen]byte) (*DeviceKeyRecord, bool) {
 	}
 	cp := *rec
 	return &cp, true
+}
+
+// Delete removes a paired device record by its 21-byte ID, updating the backing
+// persistence file if configured. It reports whether a record existed.
+func (s *DeviceKeyStore) Delete(id [DeviceIDLen]byte) bool {
+	if s == nil {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.records[id]; !ok {
+		return false
+	}
+	delete(s.records, id)
+	if s.path != "" {
+		_ = s.saveLocked(s.path)
+	}
+	return true
+}
+
+// DeleteHex removes a paired device record by its 42-character hex ID.
+func (s *DeviceKeyStore) DeleteHex(idHex string) bool {
+	raw, err := hex.DecodeString(strings.TrimSpace(idHex))
+	if err != nil || len(raw) != DeviceIDLen {
+		return false
+	}
+	var id [DeviceIDLen]byte
+	copy(id[:], raw)
+	return s.Delete(id)
 }
 
 // RegisterHello records a device's Group 35 NSRD hello metadata (serial, OS

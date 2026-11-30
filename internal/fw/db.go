@@ -571,5 +571,5 @@ func (d *DB) NSMDeviceKeys() []NSMDeviceKey {
 func (d *DB) DeleteNSMDeviceKey(deviceID string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.exec(`DELETE FROM nsm_device_keys WHERE device_id=?`, deviceID)
+	d.exec(`DELETE FROM nsm_device_keys WHERE LOWER(device_id)=LOWER(?)`, strings.TrimSpace(deviceID))
 }

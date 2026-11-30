@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"net/url"
 	"sort"
 	"strings"
@@ -10,6 +11,38 @@ import (
 
 	"juniper/internal/nsp"
 )
+
+// handleNSMDeleteDevices deletes one or more selected paired NSM devices from
+// both the live in-memory key store and SQLite persistence.
+func (s *Server) handleNSMDeleteDevices(w http.ResponseWriter, r *http.Request) {
+	seen := map[string]bool{}
+	var deleted []string
+	for _, raw := range r.Form["id"] {
+		id := strings.ToLower(strings.TrimSpace(raw))
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		memDel := nsp.DeviceKeys.DeleteHex(id)
+		if s.db != nil {
+			s.db.DeleteNSMDeviceKey(id)
+		}
+		if memDel || s.db != nil {
+			deleted = append(deleted, id)
+		}
+	}
+	if wantsJSON(r) {
+		sendJSON(w, http.StatusOK, map[string]any{"deleted": len(deleted), "ids": deleted})
+		return
+	}
+	dest := nsmURL(
+		strings.TrimSpace(r.FormValue("host")),
+		strings.TrimSpace(r.FormValue("kind")),
+		strings.TrimSpace(r.FormValue("q")),
+		r.FormValue("pause") == "1",
+	)
+	http.Redirect(w, r, dest, http.StatusSeeOther)
+}
 
 type pairedNSMRow struct {
 	ID          string
@@ -185,13 +218,39 @@ func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
 			}
 			regCell += fmt.Sprintf(" <span class=badge style='background:color-mix(in srgb,var(--warn) 16%%,transparent);color:var(--warn)' title='%s'>config dirty</span>", esc(title))
 		}
-		pairedRows.WriteString(fmt.Sprintf("<tr><td class=mono>%s</td><td class=mono>%s</td><td class=mono>%s</td><td class=mono>%s</td><td>%s</td><td>%s</td></tr>",
-			esc(d.ID), ipCell, regCell, otp, bits, pairedAt))
+		pairedRows.WriteString(fmt.Sprintf(
+			"<tr><td class=c><input type=checkbox name=id value='%s' data-nsm-dev aria-label='Select %s'></td>"+
+				"<td class=mono>%s</td><td class=mono>%s</td><td class=mono>%s</td><td class=mono>%s</td><td>%s</td><td>%s</td>"+
+				"<td style='white-space:nowrap'><button type=button class='btn danger' data-nsm-del-one='%s'>Delete</button></td></tr>",
+			attrEsc(d.ID), attrEsc(d.ID),
+			esc(d.ID), ipCell, regCell, otp, bits, pairedAt,
+			attrEsc(d.ID)))
 	}
+	pauseVal := ""
+	if pause {
+		pauseVal = "1"
+	}
+	hiddenFilters := fmt.Sprintf(
+		"<input type=hidden name=host value='%s'><input type=hidden name=kind value='%s'>"+
+			"<input type=hidden name=q value='%s'><input type=hidden name=pause value='%s' data-nsm-pause-sync>",
+		attrEsc(host), attrEsc(kind), attrEsc(q), attrEsc(pauseVal),
+	)
 	pairedTable := "<p class=muted>No paired NSM devices yet. A device appears here after completing first-connect (#1/#2 OTP RSA exchange).</p>"
 	if len(paired) > 0 {
-		pairedTable = "<table><thead><tr><th>Device ID (21 bytes)</th><th>IP (click to filter)</th><th>Domain/Dev &middot; Serial &middot; OS</th><th>OTP</th><th>Device Key</th><th>Paired</th></tr></thead><tbody>" +
-			pairedRows.String() + "</tbody></table>"
+		pairedTable = "<form id=nsm-del-form method=post action=/nsm/devices/delete>" + hiddenFilters +
+			"<div class=row style='margin-bottom:8px;gap:6px'>" +
+			"<button type=button class=btn id=nsm-sel-all-btn>Select all</button>" +
+			"<button type=button class=btn id=nsm-desel-all-btn>Deselect all</button>" +
+			"<button type=submit class='btn danger' id=nsm-del-selected disabled>Delete selected</button>" +
+			"<span class=muted id=nsm-sel-count style='font-size:12px'>0 / " + itoa(len(paired)) + " selected</span>" +
+			"</div>" +
+			"<table><thead><tr>" +
+			"<th class=c><input type=checkbox id=nsm-sel-master aria-label='Select all NSM devices'></th>" +
+			"<th>Device ID (21 bytes)</th><th>IP (click to filter)</th><th>Domain/Dev &middot; Serial &middot; OS</th>" +
+			"<th>OTP</th><th>Device Key</th><th>Paired</th><th></th></tr></thead><tbody>" +
+			pairedRows.String() + "</tbody></table></form>" +
+			"<form id=nsm-del-one-form method=post action=/nsm/devices/delete class=hidden>" + hiddenFilters +
+			"<input type=hidden name=id id=nsm-del-one-id value=''></form>"
 	}
 	pairedCard := fmt.Sprintf("<section class=card><header><h2>Paired NSM devices</h2><span class=muted>min AES-%d</span></header>%s</section>",
 		nsp.DefaultSymKeyBits, pairedTable)
@@ -313,8 +372,12 @@ func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
   } catch (e) { paused = (urlPause === '1'); }
 
   var timer = null;
+  function hasSelectedDevices() {
+    return document.querySelector('input[data-nsm-dev]:checked') !== null;
+  }
   function isInspecting() {
     if (search && document.activeElement === search) return true;
+    if (hasSelectedDevices()) return true;
     return document.querySelector('details[open]') !== null;
   }
   function syncURL() {
@@ -323,6 +386,7 @@ func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
     else u.searchParams.delete('pause');
     try { history.replaceState(null, '', u.pathname + u.search); } catch (e) {}
     if (hidden) hidden.value = paused ? '1' : '';
+    document.querySelectorAll('[data-nsm-pause-sync]').forEach(function(el){ el.value = paused ? '1' : ''; });
   }
   function render() {
     if (!pill || !btn) return;
@@ -370,8 +434,64 @@ func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
     search.addEventListener('blur', render);
   }
   document.addEventListener('toggle', function(){ render(); }, true);
+
+  // Paired NSM device selection & delete controls
+  var devBoxes = Array.prototype.slice.call(document.querySelectorAll('input[data-nsm-dev]'));
+  var masterCb = document.getElementById('nsm-sel-master');
+  var selAllBtn = document.getElementById('nsm-sel-all-btn');
+  var deselAllBtn = document.getElementById('nsm-desel-all-btn');
+  var delSelBtn = document.getElementById('nsm-del-selected');
+  var selCnt = document.getElementById('nsm-sel-count');
+  var delForm = document.getElementById('nsm-del-form');
+  var delOneForm = document.getElementById('nsm-del-one-form');
+  var delOneId = document.getElementById('nsm-del-one-id');
+
+  function syncSelection() {
+    var n = 0;
+    devBoxes.forEach(function(cb){
+      if (cb.checked) n++;
+      var tr = cb.closest('tr');
+      if (tr) tr.classList.toggle('sel', cb.checked);
+    });
+    if (masterCb) {
+      masterCb.checked = devBoxes.length > 0 && n === devBoxes.length;
+      masterCb.indeterminate = n > 0 && n < devBoxes.length;
+    }
+    if (selCnt) selCnt.textContent = n + ' / ' + devBoxes.length + ' selected';
+    if (delSelBtn) {
+      delSelBtn.disabled = n === 0;
+      delSelBtn.textContent = n > 0 ? ('Delete selected (' + n + ')') : 'Delete selected';
+    }
+    render();
+  }
+  function setAll(on) {
+    devBoxes.forEach(function(cb){ cb.checked = on; });
+    syncSelection();
+  }
+  devBoxes.forEach(function(cb){ cb.addEventListener('change', syncSelection); });
+  if (masterCb) masterCb.addEventListener('change', function(){ setAll(masterCb.checked); });
+  if (selAllBtn) selAllBtn.addEventListener('click', function(){ setAll(true); });
+  if (deselAllBtn) deselAllBtn.addEventListener('click', function(){ setAll(false); });
+  if (delForm) {
+    delForm.addEventListener('submit', function(e){
+      var n = devBoxes.filter(function(cb){ return cb.checked; }).length;
+      if (n === 0 || !confirm('Delete ' + n + ' selected paired NSM device(s)? They will need to re-pair on next connect.')) {
+        e.preventDefault();
+      }
+    });
+  }
+  document.querySelectorAll('[data-nsm-del-one]').forEach(function(b){
+    b.addEventListener('click', function(){
+      var id = b.getAttribute('data-nsm-del-one');
+      if (!id || !delOneForm || !delOneId) return;
+      if (!confirm('Delete paired NSM device ' + id + '? It will need to re-pair on next connect.')) return;
+      delOneId.value = id;
+      delOneForm.submit();
+    });
+  });
+
   syncURL();
-  render();
+  syncSelection();
   schedule();
 })();`
 

@@ -326,3 +326,93 @@ func TestOperationsSelectDeselectAllButtons(t *testing.T) {
 		}
 	}
 }
+
+func TestNSMSelectAndDeleteDevices(t *testing.T) {
+	_, h, _, db, _, _ := testFullServer(t)
+
+	devKey, err := nsp.GenerateNetScreenKey(256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pubHex := hex.EncodeToString(devKey.RSAPublicKey.Marshal())
+
+	id1Hex := "111111111111111111111111111111111111111100"
+	id2Hex := "222222222222222222222222222222222222222200"
+	id3Hex := "333333333333333333333333333333333333333300"
+
+	putBoth := func(idHex, ip string) {
+		raw, _ := hex.DecodeString(idHex)
+		var id [nsp.DeviceIDLen]byte
+		copy(id[:], raw)
+		nsp.DeviceKeys.Put(&nsp.DeviceKeyRecord{ID: id, IP: ip, OTP: "pepe00", DevicePub: &devKey.RSAPublicKey, PairedAt: time.Now()})
+		db.SaveNSMDeviceKey(idHex, ip, "pepe00", pubHex, time.Now())
+	}
+	putBoth(id1Hex, "10.8.0.1")
+	putBoth(id2Hex, "10.8.0.2")
+	putBoth(id3Hex, "10.8.0.3")
+	t.Cleanup(func() {
+		nsp.DeviceKeys.DeleteHex(id1Hex)
+		nsp.DeviceKeys.DeleteHex(id2Hex)
+		nsp.DeviceKeys.DeleteHex(id3Hex)
+	})
+
+	// 1. GET /nsm shows selection checkboxes, Select all / Deselect all, Delete selected, and per-row Delete.
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest("GET", "/nsm", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET /nsm = %d, want 200", rr.Code)
+	}
+	body := rr.Body.String()
+	for _, want := range []string{
+		"action=/nsm/devices/delete",
+		"id=nsm-sel-all-btn",
+		"id=nsm-desel-all-btn",
+		"id=nsm-del-selected",
+		"id=nsm-sel-master",
+		"value='" + id1Hex + "' data-nsm-dev",
+		"value='" + id2Hex + "' data-nsm-dev",
+		"value='" + id3Hex + "' data-nsm-dev",
+		"data-nsm-del-one='" + id1Hex + "'",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /nsm missing %q", want)
+		}
+	}
+
+	// 2. Bulk delete id1 and id2 via POST /nsm/devices/delete, preserving filter params.
+	rDel := postFormReq(h, "/nsm/devices/delete", url.Values{
+		"id":    {id1Hex, id2Hex},
+		"kind":  {"decoded"},
+		"pause": {"1"},
+	}, false)
+	if rDel.Code != http.StatusSeeOther {
+		t.Fatalf("POST /nsm/devices/delete = %d, want 303", rDel.Code)
+	}
+	loc := rDel.Header().Get("Location")
+	if !strings.Contains(loc, "kind=decoded") || !strings.Contains(loc, "pause=1") {
+		t.Fatalf("redirect did not preserve filters: %q", loc)
+	}
+
+	// Verify id1 and id2 are gone from both live store and DB, while id3 remains.
+	rr2 := httptest.NewRecorder()
+	h.ServeHTTP(rr2, httptest.NewRequest("GET", "/nsm", nil))
+	b2 := rr2.Body.String()
+	if strings.Contains(b2, id1Hex) || strings.Contains(b2, id2Hex) {
+		t.Errorf("deleted NSM devices still rendered on /nsm")
+	}
+	if !strings.Contains(b2, id3Hex) {
+		t.Errorf("remaining NSM device %s missing from /nsm", id3Hex)
+	}
+	if keys := db.NSMDeviceKeys(); len(keys) != 1 || keys[0].DeviceID != id3Hex {
+		t.Fatalf("db NSMDeviceKeys after delete = %+v, want only %s", keys, id3Hex)
+	}
+
+	// 3. Delete remaining id3 via JSON API.
+	rDelJSON := postFormReq(h, "/nsm/devices/delete", url.Values{"id": {strings.ToUpper(id3Hex)}}, true)
+	if rDelJSON.Code != http.StatusOK || !strings.Contains(rDelJSON.Body.String(), `"deleted":1`) {
+		t.Fatalf("JSON delete = %d %s", rDelJSON.Code, rDelJSON.Body.String())
+	}
+	if len(db.NSMDeviceKeys()) != 0 {
+		t.Fatalf("expected 0 db keys after deleting all, got %d", len(db.NSMDeviceKeys()))
+	}
+}

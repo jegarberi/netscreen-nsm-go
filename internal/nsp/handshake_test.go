@@ -1009,3 +1009,48 @@ func TestNthConnHelloDefaultRegistrationLoopback(t *testing.T) {
 	_ = cConn.Close()
 	<-done
 }
+
+func TestDeviceKeyStoreDeleteAndPersist(t *testing.T) {
+	store := NewDeviceKeyStore()
+	path := t.TempDir() + "/keys.json"
+	if err := store.SetPath(path); err != nil {
+		t.Fatal(err)
+	}
+	devKey, err := GenerateNetScreenKey(256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id1, id2 [DeviceIDLen]byte
+	id1[0] = 0x11
+	id2[0] = 0x22
+	store.Put(&DeviceKeyRecord{ID: id1, IP: "10.0.0.1", DevicePub: &devKey.RSAPublicKey, PairedAt: time.Now()})
+	store.Put(&DeviceKeyRecord{ID: id2, IP: "10.0.0.2", DevicePub: &devKey.RSAPublicKey, PairedAt: time.Now()})
+
+	if !store.DeleteHex(hex.EncodeToString(id1[:])) {
+		t.Fatal("expected DeleteHex(id1) = true")
+	}
+	if store.DeleteHex(hex.EncodeToString(id1[:])) {
+		t.Fatal("expected second DeleteHex(id1) = false")
+	}
+	if store.DeleteHex("not-valid-hex") {
+		t.Fatal("expected DeleteHex(invalid) = false")
+	}
+	if store.Count() != 1 {
+		t.Fatalf("count = %d, want 1", store.Count())
+	}
+
+	// Reload from disk and verify deletion persisted.
+	reloaded := NewDeviceKeyStore()
+	if err := reloaded.LoadFile(path); err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.Count() != 1 {
+		t.Fatalf("reloaded count = %d, want 1", reloaded.Count())
+	}
+	if _, ok := reloaded.Get(id1); ok {
+		t.Fatal("deleted id1 reappeared after reload")
+	}
+	if _, ok := reloaded.Get(id2); !ok {
+		t.Fatal("kept id2 missing after reload")
+	}
+}
