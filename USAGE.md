@@ -92,7 +92,7 @@ branches taken — what you see is exactly what Apply runs.
 |-----------|---------|--------------|
 | `let X = find src= dst= port=` | preview | `X` = list of matching policy IDs (≥1 key; values have no spaces) |
 | `let X = get <cmd>` / `show <cmd>` | preview | `X` = the command's text output |
-| `let X = random_device_id()` | preview | `X` = fresh cryptographically random 42-char lowercase hex device ID (21 bytes) |
+| `let X = random_device_id()` | preview | `X` = fresh cryptographically random 42-char lowercase hex device ID (20 random bytes + `00`) |
 | `echo <text>` | preview | writes to the preview log (`host: text`) |
 | `delete $X` | **Apply** | queues a delete for every ID in list `X` (find-vars only) |
 | `run <cmd>` | **Apply** | queues the raw command verbatim |

@@ -311,12 +311,14 @@ func (ex *scriptExec) eval(c condition, line int) (bool, error) {
 }
 
 // randomDeviceID generates a cryptographically random 42-character lowercase
-// hex device ID (21 bytes, matching ScreenOS NSM key-exchange ID length).
+// hex device ID: 20 random bytes (40 hex chars) followed by the trailing 0x00
+// byte expected by ScreenOS `set nsm init id` (21 bytes total).
 func randomDeviceID() (string, error) {
 	b := make([]byte, 21)
-	if _, err := rand.Read(b); err != nil {
+	if _, err := rand.Read(b[:20]); err != nil {
 		return "", err
 	}
+	b[20] = 0x00
 	return hex.EncodeToString(b), nil
 }
 

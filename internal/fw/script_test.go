@@ -109,6 +109,9 @@ run set nsm init id $id2
 			if decErr != nil || len(raw) != 21 {
 				t.Fatalf("device id %q invalid 21-byte hex: err=%v len=%d", id, decErr, len(raw))
 			}
+			if !strings.HasSuffix(id, "00") || raw[20] != 0x00 {
+				t.Fatalf("device id %q last byte = %02x, want 00", id, raw[20])
+			}
 			if seen[id] {
 				t.Fatalf("duplicate random device id generated: %q", id)
 			}
