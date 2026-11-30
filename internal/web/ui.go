@@ -51,6 +51,32 @@ func Shell(title, body, active, script, meta string) string {
 		"<main>" + body + "</main>" + scriptTag + "</html>"
 }
 
+const hostPickerJS = `(function(){
+  function updateCount(formId){
+    var cbs = document.querySelectorAll('input[type=checkbox][name=host][form="' + formId + '"]');
+    var n = 0;
+    cbs.forEach(function(cb){ if (cb.checked) n++; });
+    var el = document.querySelector('[data-host-count="' + formId + '"]');
+    if (el) el.textContent = n + ' / ' + cbs.length + ' selected';
+  }
+  document.addEventListener('click', function(e){
+    var btn = e.target.closest('[data-host-toggle]');
+    if (!btn) return;
+    var formId = btn.getAttribute('data-host-toggle');
+    var on = btn.getAttribute('data-checked') === '1';
+    document.querySelectorAll('input[type=checkbox][name=host][form="' + formId + '"]').forEach(function(cb){
+      cb.checked = on;
+    });
+    updateCount(formId);
+  });
+  document.addEventListener('change', function(e){
+    var cb = e.target;
+    if (cb && cb.matches && cb.matches('input[type=checkbox][name=host][form]')) {
+      updateCount(cb.getAttribute('form'));
+    }
+  });
+})();`
+
 // shell wraps Shell and automatically injects the live topbar indicator when a
 // background firewall load job is running so progress stays visible across all
 // pages.
@@ -70,6 +96,13 @@ func (s *Server) shell(title, body, active, script, meta string) string {
 			} else {
 				script = extraJS
 			}
+		}
+	}
+	if strings.Contains(body, "data-host-toggle") {
+		if script != "" {
+			script += "\n" + hostPickerJS
+		} else {
+			script = hostPickerJS
 		}
 	}
 	return Shell(title, body, active, script, meta)

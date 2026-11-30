@@ -292,3 +292,37 @@ func TestManagePageStageUnstageClear(t *testing.T) {
 		t.Fatalf("after clear count = %d, want 0", len(ops.StagedChanges("192.168.1.1")))
 	}
 }
+
+func TestOperationsSelectDeselectAllButtons(t *testing.T) {
+	h, reg, _, _ := testServerWithComponents(t)
+
+	// No firewalls loaded -> buttons not rendered.
+	rrEmpty := httptest.NewRecorder()
+	h.ServeHTTP(rrEmpty, httptest.NewRequest("GET", "/", nil))
+	if strings.Contains(rrEmpty.Body.String(), "data-host-toggle") {
+		t.Error("expected no Select all / Deselect all buttons when no firewalls are loaded")
+	}
+
+	// With firewalls loaded -> Select all / Deselect all buttons and counter appear for opsform & alignform.
+	reg.Restore("10.0.0.1", "netscreen", "pw", "connected", "NS5GT", "5.4")
+	reg.Restore("10.0.0.2", "netscreen", "pw", "connected", "NS5GT", "5.4")
+
+	rr := httptest.NewRecorder()
+	h.ServeHTTP(rr, httptest.NewRequest("GET", "/", nil))
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET / = %d, want 200", rr.Code)
+	}
+	body := rr.Body.String()
+	for _, want := range []string{
+		"data-host-toggle='opsform' data-checked='1'>Select all</button>",
+		"data-host-toggle='opsform' data-checked='0'>Deselect all</button>",
+		"data-host-count='opsform'>0 / 2 selected</span>",
+		"data-host-toggle='alignform' data-checked='1'>Select all</button>",
+		"data-host-toggle='alignform' data-checked='0'>Deselect all</button>",
+		"e.target.closest('[data-host-toggle]')",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET / missing %q", want)
+		}
+	}
+}

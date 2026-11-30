@@ -56,16 +56,24 @@ func (s *Server) firewallsCard(loadJobID string) string {
 		"<tbody id=firewalls-tbody>" + rows.String() + "</tbody></table></div></section>"
 }
 
-// checkboxes renders a host checkbox row bound to a form.
+// checkboxes renders a host checkbox row bound to a form, preceded by
+// Select all / Deselect all controls scoped to that form.
 func (s *Server) checkboxes(form string) string {
 	hosts := s.reg.Hosts()
 	if len(hosts) == 0 {
 		return "<span class=muted>Load firewalls first.</span>"
 	}
 	var b strings.Builder
+	b.WriteString(fmt.Sprintf(
+		"<div class=row style='width:100%%;margin-bottom:4px'>"+
+			"<button type=button class=btn data-host-toggle='%s' data-checked='1'>Select all</button>"+
+			"<button type=button class=btn data-host-toggle='%s' data-checked='0'>Deselect all</button>"+
+			"<span class=muted style='font-size:12px' data-host-count='%s'>0 / %d selected</span>"+
+			"</div>",
+		attrEsc(form), attrEsc(form), attrEsc(form), len(hosts)))
 	for _, h := range hosts {
 		b.WriteString(fmt.Sprintf("<label style='margin-right:14px'><input type=checkbox name=host value='%s' form=%s> %s</label>",
-			esc(h), form, esc(h)))
+			attrEsc(h), attrEsc(form), esc(h)))
 	}
 	return b.String()
 }
