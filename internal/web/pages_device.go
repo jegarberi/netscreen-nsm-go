@@ -240,5 +240,5 @@ func (s *Server) devicePage(host string, hosts []string, banner string) string {
 			body += "<section class=card><p class=muted>No stored data for this device yet.</p></section>"
 		}
 	}
-	return Shell("device", "<section class=card>"+picker.String()+"</section>"+body, "device", "", "")
+	return s.shell("device", "<section class=card>"+picker.String()+"</section>"+body, "device", "", "")
 }

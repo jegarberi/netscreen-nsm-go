@@ -8,17 +8,20 @@ import (
 )
 
 // firewallsCard is the CSV loader card + loaded-firewall table (fw_web.card_html).
-func (s *Server) firewallsCard() string {
-	msg, errs := s.reg.LastMessage()
+func (s *Server) firewallsCard(loadJobID string) string {
+	progress := s.loadProgressHTML(loadJobID)
 	var notes strings.Builder
-	if msg != "" {
-		notes.WriteString("<p>" + esc(msg) + "</p>")
-	}
-	for i, e := range errs {
-		if i >= 10 {
-			break
+	if progress == "" {
+		msg, errs := s.reg.LastMessage()
+		if msg != "" {
+			notes.WriteString("<p>" + esc(msg) + "</p>")
 		}
-		notes.WriteString("<p class=muted>" + esc(e) + "</p>")
+		for i, e := range errs {
+			if i >= 10 {
+				break
+			}
+			notes.WriteString("<p class=muted>" + esc(e) + "</p>")
+		}
 	}
 	var rows strings.Builder
 	any := false
@@ -26,20 +29,21 @@ func (s *Server) firewallsCard() string {
 		any = true
 		detail := e.Error
 		if detail == "" {
-			detail = e.Product + " " + e.Version
+			detail = strings.TrimSpace(e.Product + " " + e.Version)
 		}
 		rows.WriteString(fmt.Sprintf(
 			"<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td>"+
 				"<td><form method=post action=/firewalls/remove style='margin:0'>"+
 				"<input type=hidden name=host value='%s'><button class=btn type=submit>Remove</button></form></td></tr>",
-			esc(host), esc(e.User), esc(e.Status), esc(detail), esc(s.mon.Label(host)), esc(host)))
+			esc(host), esc(e.User), esc(e.Status), esc(detail), esc(s.mon.Label(host)), attrEsc(host)))
 	})
 	if !any {
 		rows.WriteString("<tr><td colspan=6 class=muted>No firewalls loaded.</td></tr>")
 	}
 	return "<section class=card><header><h2>Firewalls (CSV)</h2></header><div class=body>" +
 		"<p class=muted>One firewall per line: <code>ip_or_hostname,user,password</code>. " +
-		"A header line is allowed. Credentials are saved in the device database so firewalls reconnect after a restart.</p>" +
+		"A header line is allowed. Loading runs in the background with a tracked job ID so you can navigate away and check progress anytime. " +
+		"Credentials are saved in the device database so firewalls reconnect after a restart.</p>" +
 		"<form method=post action=/firewalls/load>" +
 		"<input type=file id=csvfile accept='.csv,text/csv' aria-label='CSV file'>" +
 		"<textarea name=csv id=csvtext rows=5 style='width:100%;margin-top:8px' placeholder='192.168.1.1,netscreen,netscreen'></textarea>" +
@@ -47,9 +51,9 @@ func (s *Server) firewallsCard() string {
 		"<script>document.getElementById('csvfile').addEventListener('change',function(e){" +
 		"var f=e.target.files[0];if(!f)return;var r=new FileReader();" +
 		"r.onload=function(){document.getElementById('csvtext').value=r.result};r.readAsText(f);});</script>" +
-		notes.String() +
+		progress + notes.String() +
 		"<table><thead><tr><th>Address</th><th>User</th><th>Status</th><th>Detail</th><th>Reachable</th><th></th></tr></thead>" +
-		"<tbody>" + rows.String() + "</tbody></table></div></section>"
+		"<tbody id=firewalls-tbody>" + rows.String() + "</tbody></table></div></section>"
 }
 
 // checkboxes renders a host checkbox row bound to a form.

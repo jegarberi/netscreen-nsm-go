@@ -11,7 +11,7 @@ import (
 var commandsJSON []byte
 
 // examplesPage is the static examples page (fw_examples.page).
-func examplesPage() string {
+func (s *Server) examplesPage() string {
 	type ex struct {
 		title string
 		items [][2]string
@@ -76,7 +76,7 @@ func examplesPage() string {
 		parts.WriteString("<section class=card><h2>" + esc(e.title) + "</h2><table><tbody>" + rows.String() +
 			"</tbody></table><p class=muted>" + esc(e.note) + "</p></section>")
 	}
-	return Shell("examples", parts.String(), "examples", "", "")
+	return s.shell("examples", parts.String(), "examples", "", "")
 }
 
 // catalog is the parsed command catalog: every command path the device's '?' help
@@ -105,7 +105,7 @@ func helpRows(pairs [][2]string) string {
 
 // helpPage is the CLI command reference (fw_help.page). It groups every walked
 // command path by its root word (get, set, unset, exec, clear, …).
-func helpPage() string {
+func (s *Server) helpPage() string {
 	var c catalog
 	json.Unmarshal(commandsJSON, &c)
 	groups := map[string][][2]string{}
@@ -140,7 +140,7 @@ func helpPage() string {
 		"var any=false;s.querySelectorAll('tbody tr').forEach(function(r){" +
 		"var m=r.textContent.toLowerCase().indexOf(t)>-1;r.style.display=m?'':'none';if(m)any=true});" +
 		"if(s.querySelector('table'))s.style.display=any?'':'none'})});"
-	return Shell("CLI help", body.String(), "help", script, meta)
+	return s.shell("CLI help", body.String(), "help", script, meta)
 }
 
 func firstLine(s string) string {

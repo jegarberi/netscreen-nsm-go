@@ -376,5 +376,5 @@ func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
 })();`
 
 	meta := fmt.Sprintf("%d paired &middot; %s &middot; %s", len(paired), countLabel, time.Now().Format("15:04:05"))
-	return Shell("NSM events", pairedCard+activityCard, "nsm", nsmScript, meta)
+	return s.shell("NSM events", pairedCard+activityCard, "nsm", nsmScript, meta)
 }

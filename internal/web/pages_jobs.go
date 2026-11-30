@@ -118,14 +118,14 @@ func (s *Server) jobsListView(errMsg string) string {
 	if errMsg != "" {
 		banner = "<section class=card><p style='color:#b00'>" + esc(errMsg) + "</p></section>"
 	}
-	return Shell("Scheduled", banner+create+list, "jobs", "", itoa(len(jobs))+" jobs")
+	return s.shell("Scheduled", banner+s.loadJobsSummaryCard()+create+list, "jobs", "", itoa(len(jobs))+" jobs")
 }
 
 // jobDevicesView: one row per device in a job, each linking to its backups.
 func (s *Server) jobDevicesView(jobID int64) string {
 	j := s.db.Job(jobID)
 	if j == nil {
-		return Shell("Scheduled", "<section class=card><div class=body><p>Job not found. <a href='/jobs'>Back</a></p></div></section>", "jobs", "", "")
+		return s.shell("Scheduled", "<section class=card><div class=body><p>Job not found. <a href='/jobs'>Back</a></p></div></section>", "jobs", "", "")
 	}
 	var rows strings.Builder
 	var header string
@@ -162,7 +162,7 @@ func (s *Server) jobDevicesView(jobID int64) string {
 		" &middot; last run " + esc(fmtTime(j.LastRun)) + " &middot; next " + esc(fmtTime(j.NextRun)) + "</p>" +
 		"<table><thead><tr>" + header + "</tr></thead>" +
 		"<tbody>" + rows.String() + "</tbody></table></div></section>"
-	return Shell("Scheduled", body, "jobs", "", "")
+	return s.shell("Scheduled", body, "jobs", "", "")
 }
 
 // backupsView: one row per stored backup of a device, with download, diff and
@@ -190,7 +190,7 @@ func (s *Server) backupsView(host string, jobID int64) string {
 		"<p class=muted><a href='" + back + "'>← back</a> &middot; newest first</p>" +
 		"<table><thead><tr><th>Taken</th><th>Size</th><th>Actions</th></tr></thead>" +
 		"<tbody>" + rows.String() + "</tbody></table></div></section>"
-	return Shell("Scheduled", body, "jobs", "", "")
+	return s.shell("Scheduled", body, "jobs", "", "")
 }
 
 // diffPage fetches the device's running config, compares it to a stored backup
@@ -198,11 +198,11 @@ func (s *Server) backupsView(host string, jobID int64) string {
 func (s *Server) diffPage(host string, backupID int64) string {
 	bhost, backupCfg, takenAt, ok := s.db.BackupConfig(backupID)
 	if !ok || bhost != host {
-		return Shell("Scheduled", "<section class=card><div class=body><p>Backup not found. <a href='/jobs?host=" + qesc(host)+"'>Back</a></p></div></section>", "jobs", "", "")
+		return s.shell("Scheduled", "<section class=card><div class=body><p>Backup not found. <a href='/jobs?host=" + qesc(host)+"'>Back</a></p></div></section>", "jobs", "", "")
 	}
 	running, err := s.sched.RunningConfig(host)
 	if err != nil {
-		return Shell("Scheduled", "<section class=card><div class=body><p>Could not read running config from "+esc(host)+
+		return s.shell("Scheduled", "<section class=card><div class=body><p>Could not read running config from "+esc(host)+
 			": "+esc(err.Error())+"</p><p><a href='/jobs?host=" + qesc(host)+"'>Back</a></p></div></section>", "jobs", "", "")
 	}
 	d := fw.DiffConfigs(running, backupCfg)
@@ -211,7 +211,7 @@ func (s *Server) diffPage(host string, backupID int64) string {
 		"</h2></header><div class=body><p class=muted><a href='/jobs?host=" + qesc(host) + "'>← backups</a></p>")
 	if !d.Differs() {
 		body.WriteString("<p><b>No differences.</b> The running config matches this backup.</p></div></section>")
-		return Shell("Scheduled", body.String(), "jobs", "", "")
+		return s.shell("Scheduled", body.String(), "jobs", "", "")
 	}
 	body.WriteString(fmt.Sprintf("<p><b>%d line(s) differ:</b> %d in the backup only, %d in the running config only.</p>",
 		len(d.BackupOnly)+len(d.RunningOnly), len(d.BackupOnly), len(d.RunningOnly)))
@@ -229,7 +229,7 @@ func (s *Server) diffPage(host string, backupID int64) string {
 			"<pre>" + esc(strings.Join(d.RunningOnly, "\n")) + "</pre>")
 	}
 	body.WriteString("</div></section>")
-	return Shell("Scheduled", body.String(), "jobs", "", "")
+	return s.shell("Scheduled", body.String(), "jobs", "", "")
 }
 
 // uploadBackupDiff computes the running-vs-backup diff and stages the backup-only
@@ -281,7 +281,7 @@ func backupNowForm(host, label string) string {
 func (s *Server) configCheckPage(host string) string {
 	title := esc(host) + " — running config vs last backup"
 	head := func(inner string) string {
-		return Shell("config check", "<section class=card><header><h2>"+title+
+		return s.shell("config check", "<section class=card><header><h2>"+title+
 			"</h2></header><div class=body><p class=muted><a href='/#firewalls'>← firewalls</a></p>"+
 			inner+"</div></section>", "firewalls", "", "")
 	}

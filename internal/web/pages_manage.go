@@ -224,7 +224,7 @@ func (s *Server) managePage(host string, hosts []string, activeTab, msg, errMsg,
 
 	if host == "" {
 		empty := "<section class=card><p class=muted>Load a firewall on the <a href='/'>Firewalls</a> tab first, then select it here to create, modify, delete, and push addresses, objects, and policies.</p></section>"
-		return Shell("Manage", headerCard+banner.String()+empty, "manage", "", fmt.Sprintf("%d firewalls", len(hosts)))
+		return s.shell("Manage", headerCard+banner.String()+empty, "manage", "", fmt.Sprintf("%d firewalls", len(hosts)))
 	}
 
 	// Collect autocomplete datalists from the selected firewall's snapshot.
@@ -321,7 +321,7 @@ func (s *Server) managePage(host string, hosts []string, activeTab, msg, errMsg,
 
 	meta := fmt.Sprintf("%s &middot; %d staged", esc(host), len(staged))
 	script := fmt.Sprintf(manageJS, activeTab)
-	return Shell("Manage "+host, datalists+headerCard+banner.String()+stagedCard+panelsHTML, "manage", script, meta)
+	return s.shell("Manage "+host, datalists+headerCard+banner.String()+stagedCard+panelsHTML, "manage", script, meta)
 }
 
 func (s *Server) manageAddressesPanel(host string, data *fw.DeviceData) string {

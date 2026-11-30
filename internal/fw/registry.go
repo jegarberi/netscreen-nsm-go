@@ -24,9 +24,15 @@ type Entry struct {
 
 // Registry holds the loaded firewalls.
 type Registry struct {
-	mu   sync.Mutex
-	m    map[string]*Entry
-	last loadResult
+	mu              sync.Mutex
+	m               map[string]*Entry
+	last            loadResult
+	probeFn         func(host, user, password string) ProbeResult
+	loadConcurrency int
+
+	jobsMu   sync.Mutex
+	jobs     map[string]*loadJobState
+	jobOrder []string // newest first
 }
 
 type loadResult struct {
@@ -35,7 +41,12 @@ type loadResult struct {
 }
 
 // NewRegistry returns an empty registry.
-func NewRegistry() *Registry { return &Registry{m: map[string]*Entry{}} }
+func NewRegistry() *Registry {
+	return &Registry{
+		m:    map[string]*Entry{},
+		jobs: map[string]*loadJobState{},
+	}
+}
 
 // Get returns the entry for a host, or nil.
 func (r *Registry) Get(host string) *Entry {
@@ -146,32 +157,24 @@ func Probe(host, user, password string) ProbeResult {
 
 // Load parses the CSV, stores and probes each firewall, and records them in the
 // database via onLoad (host, user, password, product, version, status, error).
+// It runs a LoadJob and blocks until completion; web handlers should prefer
+// StartLoad so large CSV imports execute in the background.
 func (r *Registry) Load(text string, onLoad func(host, user, password, product, version, status, errMsg string)) []ProbeResult {
-	rows, errs := ParseCSV(text)
-	var results []ProbeResult
-	for _, row := range rows {
-		host, user, password := row[0], row[1], row[2]
-		res := Probe(host, user, password)
-		status := "connected"
-		if !res.OK {
-			status = "error"
-		}
-		r.mu.Lock()
-		r.m[host] = &Entry{User: user, Password: password, Status: status,
-			Product: res.Product, Version: res.Version, Error: res.Error}
-		r.mu.Unlock()
-		if onLoad != nil {
-			onLoad(host, user, password, res.Product, res.Version, status, res.Error)
-		}
-		results = append(results, res)
+	job := r.StartLoad(text, onLoad)
+	done, ok := r.WaitLoadJob(job.ID)
+	if !ok || done == nil {
+		return nil
 	}
-	msg := fmt.Sprintf("loaded %d firewall(s)", len(results))
-	if len(errs) > 0 {
-		msg += fmt.Sprintf(", %d line error(s)", len(errs))
+	results := make([]ProbeResult, len(done.Items))
+	for i, it := range done.Items {
+		results[i] = ProbeResult{
+			Host:    it.Host,
+			Product: it.Product,
+			Version: it.Version,
+			Error:   it.Error,
+			OK:      it.Status == LoadItemConnected,
+		}
 	}
-	r.mu.Lock()
-	r.last = loadResult{Message: msg, Errors: errs}
-	r.mu.Unlock()
 	return results
 }
 

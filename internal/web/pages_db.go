@@ -66,7 +66,7 @@ func (s *Server) devicesCard() string {
 	return "<section class=card><header><h2>Devices (database)</h2></header>" +
 		"<p class=muted>Devices and their passwords persist and are loaded again after a restart. " +
 		"'check vs running' compares the live config to the last backup. " +
-		"<a href=/history>Per-device history</a></p>" + table + "</section>"
+		"<a href=/history>Per-device history</a></p><div id=devices-db-wrap>" + table + "</div></section>"
 }
 
 // historyCard renders the recent-history card (fw_db.history_card).
@@ -123,5 +123,5 @@ func (s *Server) devicePageHistory(host string) string {
 				len(all), ok, s.historyHTML(500, host))
 		}
 	}
-	return Shell("device history", "<section class=card>"+picker.String()+"</section>"+body, "history", "", "")
+	return s.shell("device history", "<section class=card>"+picker.String()+"</section>"+body, "history", "", "")
 }

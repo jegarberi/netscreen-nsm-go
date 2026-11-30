@@ -51,5 +51,5 @@ func (s *Server) findPage(host, src, dst, port string, hosts []string) string {
 			}
 		}
 	}
-	return Shell("find policies", "<section class=card>"+form+"</section><section class=card>"+result+"</section>", "find", "", "")
+	return s.shell("find policies", "<section class=card>"+form+"</section><section class=card>"+result+"</section>", "find", "", "")
 }

@@ -34,7 +34,7 @@ const tabJS = `
   function show(k){
     document.querySelectorAll('[data-panel]').forEach(function(p){ p.classList.toggle('hidden', p.dataset.panel !== k); });
     document.querySelectorAll('[data-tab]').forEach(function(b){ b.classList.toggle('on', b.dataset.tab === k); });
-    try { history.replaceState(null, '', '#' + k); } catch (e) {}
+    try { history.replaceState(null, '', location.pathname + location.search + '#' + k); } catch (e) {}
   }
   var k = location.hash.slice(1);
   if (!document.querySelector('[data-panel="' + k + '"]')) k = DEFAULT;
@@ -44,16 +44,22 @@ const tabJS = `
   });
 })();`
 
-// render builds the tabbed main page.
-func (s *Server) render() string {
+// render builds the tabbed main page with no specific load job pinned.
+func (s *Server) render() string { return s.renderHome("", false) }
+
+// renderHome builds the tabbed main page, optionally highlighting a specific
+// background firewall load job ID. When fromNav is true (GET /), an active
+// background load job defaults the page to the Firewalls tab so navigating back
+// shows live import progress immediately.
+func (s *Server) renderHome(loadJobID string, fromNav bool) string {
 	_, message, plan, results := s.ops.Snapshot()
 	busy := plan != nil || len(results) > 0 || message != ""
 	def := "firewalls"
-	if busy {
+	if busy && loadJobID == "" && !(fromNav && len(s.reg.ActiveLoadJobs()) > 0) {
 		def = "operations"
 	}
 	panels := []struct{ Key, Label, Body string }{
-		{"firewalls", "Firewalls", s.firewallsCard() + s.devicesCard()},
+		{"firewalls", "Firewalls", s.firewallsCard(loadJobID) + s.devicesCard()},
 		{"operations", "Operations", s.opsCard() + s.opsSection() + s.alignCard()},
 		{"script", "Script", s.scriptCard()},
 		{"history", "History", s.historyCard()},
@@ -66,8 +72,9 @@ func (s *Server) render() string {
 	for _, p := range panels {
 		body.WriteString(fmt.Sprintf("<div data-panel='%s' class=panel>%s</div>", p.Key, p.Body))
 	}
-	meta := fmt.Sprintf("%d firewalls loaded", len(s.reg.Hosts()))
-	return Shell("devices", body.String(), "firewalls", fmt.Sprintf(tabJS, def), meta)
+	meta := fmt.Sprintf("<span id=loaded-count-meta>%d firewalls loaded</span>", len(s.reg.Hosts()))
+	script := fmt.Sprintf(tabJS, def) + s.loadJobScript(loadJobID)
+	return s.shell("devices", body.String(), "firewalls", script, meta)
 }
 
 // Handler returns the HTTP handler for all routes, wrapped in cross-origin
@@ -116,7 +123,16 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 	hosts := s.reg.Hosts()
 	switch {
 	case path == "/":
-		send(w, 200, s.render())
+		send(w, 200, s.renderHome(strings.TrimSpace(q.Get("load_job")), true))
+	case path == "/firewalls/load/status":
+		s.handleFirewallsLoadStatus(w, r)
+	case path == "/firewalls/load/job":
+		id := strings.TrimSpace(q.Get("id"))
+		if id == "" {
+			http.Redirect(w, r, "/#firewalls", http.StatusSeeOther)
+			return
+		}
+		http.Redirect(w, r, "/?load_job="+qesc(id)+"#firewalls", http.StatusSeeOther)
 	case path == "/manage":
 		host := q.Get("host")
 		if host == "" && len(hosts) > 0 {
@@ -135,9 +151,9 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 		pauseParam := q.Get("pause")
 		send(w, 200, s.nsmPage(q.Get("host"), q.Get("kind"), q.Get("q"), pauseParam))
 	case path == "/help":
-		send(w, 200, helpPage())
+		send(w, 200, s.helpPage())
 	case path == "/examples":
-		send(w, 200, examplesPage())
+		send(w, 200, s.examplesPage())
 	case path == "/history":
 		send(w, 200, s.devicePageHistory(q.Get("host")))
 	case path == "/view":
@@ -165,8 +181,7 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	switch path {
 	case "/firewalls/load":
-		s.reg.Load(r.FormValue("csv"), s.db.UpsertDevice)
-		send(w, 200, s.render())
+		s.handleFirewallsLoad(w, r)
 	case "/firewalls/remove":
 		s.reg.Remove(r.FormValue("host"), s.db.MarkRemoved)
 		send(w, 200, s.render())

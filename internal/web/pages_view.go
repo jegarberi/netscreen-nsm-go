@@ -220,7 +220,7 @@ func (s *Server) viewPage(host string, hosts []string) string {
 				policyTable(data), addressTable(data), auditSection(host, data.Policies))
 		}
 	}
-	return Shell("visualize", "<section class=card>"+picker.String()+"</section>"+body+viewScript, "view", "", "")
+	return s.shell("visualize", "<section class=card>"+picker.String()+"</section>"+body+viewScript, "view", "", "")
 }
 
 const viewScript = `<script>

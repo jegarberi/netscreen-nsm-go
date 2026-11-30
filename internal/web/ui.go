@@ -50,3 +50,27 @@ func Shell(title, body, active, script, meta string) string {
 		"<nav class=nav>" + links.String() + "</nav><div class=meta>" + meta + "</div></div>" +
 		"<main>" + body + "</main>" + scriptTag + "</html>"
 }
+
+// shell wraps Shell and automatically injects the live topbar indicator when a
+// background firewall load job is running so progress stays visible across all
+// pages.
+func (s *Server) shell(title, body, active, script, meta string) string {
+	if s != nil && s.reg != nil {
+		pill, extraJS := s.topbarLoadIndicator(active)
+		if pill != "" {
+			if meta != "" {
+				meta = pill + " " + meta
+			} else {
+				meta = pill
+			}
+		}
+		if extraJS != "" {
+			if script != "" {
+				script += "\n" + extraJS
+			} else {
+				script = extraJS
+			}
+		}
+	}
+	return Shell(title, body, active, script, meta)
+}
