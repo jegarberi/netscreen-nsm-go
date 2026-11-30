@@ -182,6 +182,7 @@ func (s *Server) scriptCard() string {
 	return "<section class=card><header><h2>Script</h2></header><div class=body>" +
 		"<p class=muted>Reads run now on each firewall and set variables for that firewall. Queued commands show in the preview and run only when applied.</p>" +
 		"<p class=muted><code>let NAME = find src=X dst=Y port=Z</code> &middot; <code>let NAME = get &lt;command&gt;</code> &middot; " +
+		"<code>let NAME = random_device_id()</code> &middot; " +
 		"<code>delete $NAME</code> &middot; <code>run &lt;command&gt;</code> (use <code>${NAME}</code>) &middot; <code>echo &lt;text&gt;</code></p>" +
 		"<form id=scriptform method=post action=/script/preview><div class=row>" + cb + "</div>" +
 		"<textarea name=script rows=6 style='width:100%;margin-top:10px' placeholder='" + example + "'></textarea>" +

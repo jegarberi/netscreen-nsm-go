@@ -496,6 +496,14 @@ type Ops struct {
 	CurPlan    string
 	CurMessage string
 	CurResults []Result
+
+	// Optional hooks for offline unit tests (nil uses real SSH operations).
+	applyItemHook     func(plan *Plan, item PlanItem) Result
+	refreshDeviceHook func(mon *Monitor, host string) (RefreshResult, error)
+	pushStagedHook    func(mon *Monitor, host string, save bool) (*Result, error)
+	pushActionHook    func(mon *Monitor, host, action string, f Fields, save bool) (*Result, error)
+	runScriptHostHook func(host string) (commands, log []string, err error)
+	readAlignHostHook func(host string) (DeviceAlign, error)
 }
 
 const planTTL = 900 * time.Second
@@ -651,80 +659,108 @@ func (o *Ops) filteredDeleteItems(f Fields, hosts []string) ([]PlanItem, error) 
 	return items, nil
 }
 
-// Apply runs the stored plan once and records each result in the database.
-func (o *Ops) Apply(id string) error {
+// takePlan atomically validates and consumes a stored plan by ID.
+func (o *Ops) takePlan(id string) (*Plan, error) {
 	o.mu.Lock()
 	o.expire()
 	plan := o.plans[id]
 	delete(o.plans, id)
 	o.mu.Unlock()
 	if plan == nil {
-		return verr("plan not found or expired; make a new preview")
+		return nil, verr("plan not found or expired; make a new preview")
 	}
-	var results []Result
-	okCount := 0
-	for _, item := range plan.Items {
-		res := Result{Host: item.Host, OK: true}
-		e := o.reg.Get(item.Host)
-		if e == nil {
-			res.OK, res.Error = false, "firewall no longer loaded"
-			results = append(results, res)
-			continue
-		}
-		fw, err := screenos.Open(item.Host, e.User, e.Password, 22)
-		if err != nil {
-			res.OK, res.Error = false, truncate(err.Error(), 300)
-		} else {
-			if plan.Action == "backup" {
-				text, cerr := fw.Config()
-				if cerr != nil {
-					res.OK, res.Error = false, truncate(cerr.Error(), 300)
-				} else if o.db != nil {
-					// Stored in SQLite; the download link uses the row ID, so there is
-					// no unbounded in-memory backup map.
-					res.Backup = strconv.FormatInt(o.db.SaveBackup(item.Host, nil, text), 10)
-					res.Output = fmt.Sprintf("%d characters", len(text))
-				} else {
-					res.Output = fmt.Sprintf("%d characters (not stored: no database)", len(text))
-				}
+	return plan, nil
+}
+
+// applyPlanItem executes one PlanItem over SSH (or via test hook) and records
+// the outcome in history.
+func (o *Ops) applyPlanItem(plan *Plan, item PlanItem) Result {
+	o.mu.Lock()
+	hook := o.applyItemHook
+	o.mu.Unlock()
+	if hook != nil {
+		return hook(plan, item)
+	}
+	res := Result{Host: item.Host, OK: true}
+	e := o.reg.Get(item.Host)
+	if e == nil {
+		res.OK, res.Error = false, "firewall no longer loaded"
+		return res
+	}
+	fw, err := screenos.Open(item.Host, e.User, e.Password, 22)
+	if err != nil {
+		res.OK, res.Error = false, truncate(err.Error(), 300)
+	} else {
+		if plan.Action == "backup" {
+			text, cerr := fw.Config()
+			if cerr != nil {
+				res.OK, res.Error = false, truncate(cerr.Error(), 300)
+			} else if o.db != nil {
+				// Stored in SQLite; the download link uses the row ID, so there is
+				// no unbounded in-memory backup map.
+				res.Backup = strconv.FormatInt(o.db.SaveBackup(item.Host, nil, text), 10)
+				res.Output = fmt.Sprintf("%d characters", len(text))
 			} else {
-				out, aerr := fw.Apply(item.Commands)
-				var lines []string
-				for _, r := range out {
-					if r.Output != "" {
-						lines = append(lines, r.Output)
-					}
-				}
-				res.Output = strings.Join(lines, "\n")
-				if aerr != nil {
-					res.OK, res.Error = false, truncate(aerr.Error(), 300)
-				} else if plan.Save {
-					if _, serr := fw.SaveConfig(); serr != nil {
-						res.OK, res.Error = false, "commands applied but save failed: "+truncate(serr.Error(), 250)
-					} else {
-						res.Output += "\n(saved)"
-					}
+				res.Output = fmt.Sprintf("%d characters (not stored: no database)", len(text))
+			}
+		} else {
+			out, aerr := fw.Apply(item.Commands)
+			var lines []string
+			for _, r := range out {
+				if r.Output != "" {
+					lines = append(lines, r.Output)
 				}
 			}
-			fw.Close()
+			res.Output = strings.Join(lines, "\n")
+			if aerr != nil {
+				res.OK, res.Error = false, truncate(aerr.Error(), 300)
+			} else if plan.Save {
+				if _, serr := fw.SaveConfig(); serr != nil {
+					res.OK, res.Error = false, "commands applied but save failed: "+truncate(serr.Error(), 250)
+				} else {
+					res.Output += "\n(saved)"
+				}
+			}
 		}
-		if res.OK {
+		fw.Close()
+	}
+	output := res.Output
+	if res.Backup != "" {
+		output += "\nbackup id " + res.Backup
+	}
+	if o.db != nil {
+		o.db.Record(res.Host, plan.Action, plan.Label, item.Commands, res.OK, output, res.Error)
+	}
+	return res
+}
+
+func (o *Ops) finishApply(plan *Plan, results []Result) string {
+	okCount := 0
+	for _, r := range results {
+		if r.OK {
 			okCount++
 		}
-		output := res.Output
-		if res.Backup != "" {
-			output += "\nbackup id " + res.Backup
-		}
-		if o.db != nil {
-			o.db.Record(res.Host, plan.Action, plan.Label, item.Commands, res.OK, output, res.Error)
-		}
-		results = append(results, res)
 	}
+	msg := fmt.Sprintf("%s: %d/%d ok", plan.Label, okCount, len(results))
 	o.mu.Lock()
 	o.CurPlan = ""
-	o.CurMessage = fmt.Sprintf("%s: %d/%d ok", plan.Label, okCount, len(results))
+	o.CurMessage = msg
 	o.CurResults = results
 	o.mu.Unlock()
+	return msg
+}
+
+// Apply runs the stored plan once and records each result in the database.
+func (o *Ops) Apply(id string) error {
+	plan, err := o.takePlan(id)
+	if err != nil {
+		return err
+	}
+	results := make([]Result, len(plan.Items))
+	for i, item := range plan.Items {
+		results[i] = o.applyPlanItem(plan, item)
+	}
+	o.finishApply(plan, results)
 	return nil
 }
 

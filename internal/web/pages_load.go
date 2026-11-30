@@ -425,30 +425,6 @@ func (s *Server) loadJobsSummaryCard() string {
 		"<tbody id=jobs-import-tbody>" + rows.String() + "</tbody></table></div></section>"
 }
 
-// topbarLoadIndicator returns a clickable status pill for the topbar and an
-// optional lightweight polling script when any firewall load job is running.
-func (s *Server) topbarLoadIndicator(activePage string) (pillHTML, script string) {
-	active := s.reg.ActiveLoadJobs()
-	if len(active) == 0 {
-		return "", ""
-	}
-	j := active[0]
-	extra := ""
-	if len(active) > 1 {
-		extra = fmt.Sprintf(" (+%d)", len(active)-1)
-	}
-	pillHTML = fmt.Sprintf(
-		"<a id=topbar-load-job class='pill running topbar-job' href='/?load_job=%s#firewalls' "+
-			"data-job-id='%s' title='Firewall import running in background — click to view progress'>"+
-			"Loading %d/%d (%s)%s</a>",
-		qesc(j.ID), attrEsc(j.ID), j.Done, j.Total, esc(j.ID), esc(extra),
-	)
-	if activePage != "firewalls" {
-		script = topbarLoadPollerJS
-	}
-	return pillHTML, script
-}
-
 // loadJobScript returns the client-side live progress poller for the Firewalls
 // page whenever at least one background load job is running.
 func (s *Server) loadJobScript(selectedID string) string {
@@ -457,70 +433,6 @@ func (s *Server) loadJobScript(selectedID string) string {
 	}
 	return fmt.Sprintf(firewallsLoadPollerJS, selectedID)
 }
-
-const topbarLoadPollerJS = `
-(function(){
-  var el = document.getElementById('topbar-load-job');
-  if (!el) return;
-  var trackedId = el.getAttribute('data-job-id') || '';
-  var busy = false;
-  function escH(s){
-    return String(s == null ? '' : s)
-      .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
-      .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-  }
-  function updateJobsTable(jobs){
-    var tb = document.getElementById('jobs-import-tbody');
-    if (!tb || !Array.isArray(jobs)) return;
-    var rows = [];
-    for (var i = 0; i < Math.min(20, jobs.length); i++) {
-      var j = jobs[i];
-      var bCls = 'badge ok', bLbl = 'Completed', barCls = 'prog-fill ok';
-      if (j.status === 'running') { bCls = 'pill running'; bLbl = 'Running'; barCls = 'prog-fill running'; }
-      else if (j.status === 'failed') { bCls = 'badge bad'; bLbl = 'Failed'; barCls = 'prog-fill bad'; }
-      else if ((j.failed || 0) > 0 || (j.line_errors_count || 0) > 0) { bCls = 'badge warn'; bLbl = 'Completed with errors'; barCls = 'prog-fill warn'; }
-      var url = '/?load_job=' + encodeURIComponent(j.id) + '#firewalls';
-      var dt = j.created_at ? new Date(j.created_at * 1000).toLocaleString() : '';
-      rows.push('<tr><td class=mono><a href="' + url + '">' + escH(j.id) + '</a></td>' +
-        '<td><span class="' + bCls + '">' + bLbl + '</span></td>' +
-        '<td style="min-width:140px"><div class=prog-track style="margin:2px 0"><div class="' + barCls + '" style="width:' + j.percent + '%"></div></div>' +
-        '<span class="mono muted">' + j.done + ' / ' + j.total + ' (' + j.percent + '%)</span></td>' +
-        '<td><span style="color:var(--ok)">' + j.succeeded + ' ok</span> &middot; <span style="color:var(--bad)">' + j.failed + ' err</span></td>' +
-        '<td>' + escH(dt) + '</td>' +
-        '<td><a class=btn href="' + url + '">View progress</a></td></tr>');
-    }
-    tb.innerHTML = rows.join('');
-  }
-  var timer = setInterval(function(){
-    if (busy) return;
-    busy = true;
-    fetch('/firewalls/load/status?brief=1', {cache:'no-store'})
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(d){
-        if (!d || !d.jobs) return;
-        updateJobsTable(d.jobs);
-        var running = d.jobs.filter(function(j){ return j.status === 'running'; });
-        if (running.length > 0) {
-          var j = running[0];
-          trackedId = j.id;
-          el.href = '/?load_job=' + encodeURIComponent(j.id) + '#firewalls';
-          el.className = 'pill running topbar-job';
-          var extra = running.length > 1 ? ' (+' + (running.length - 1) + ')' : '';
-          el.textContent = 'Loading ' + j.done + '/' + j.total + ' (' + j.id + ')' + extra;
-        } else {
-          var match = d.jobs.find(function(j){ return j.id === trackedId; }) || d.jobs[0];
-          if (match) {
-            el.href = '/?load_job=' + encodeURIComponent(match.id) + '#firewalls';
-            el.className = 'pill on topbar-job';
-            el.textContent = 'Loaded ' + match.done + '/' + match.total + ' (' + match.id + ')';
-          }
-          clearInterval(timer);
-        }
-      })
-      .catch(function(){})
-      .finally(function(){ busy = false; });
-  }, 2000);
-})();`
 
 const firewallsLoadPollerJS = `
 (function(){
@@ -649,25 +561,10 @@ const firewallsLoadPollerJS = `
       }
     }
 
-    // Update topbar loaded count & running pill
+    // Update topbar loaded count
     var metaCnt = document.getElementById('loaded-count-meta');
     if (metaCnt && typeof d.loaded_count === 'number') {
       metaCnt.textContent = d.loaded_count + ' firewalls loaded';
-    }
-    var topPill = document.getElementById('topbar-load-job');
-    if (topPill && Array.isArray(d.jobs)) {
-      var active = d.jobs.filter(function(x){ return x.status === 'running'; });
-      if (active.length > 0) {
-        var a0 = active[0];
-        topPill.href = '/?load_job=' + encodeURIComponent(a0.id) + '#firewalls';
-        topPill.className = 'pill running topbar-job';
-        var ex = active.length > 1 ? ' (+' + (active.length - 1) + ')' : '';
-        topPill.textContent = 'Loading ' + a0.done + '/' + a0.total + ' (' + a0.id + ')' + ex;
-      } else if (j) {
-        topPill.href = '/?load_job=' + encodeURIComponent(j.id) + '#firewalls';
-        topPill.className = 'pill on topbar-job';
-        topPill.textContent = 'Loaded ' + j.done + '/' + j.total + ' (' + j.id + ')';
-      }
     }
   }
 

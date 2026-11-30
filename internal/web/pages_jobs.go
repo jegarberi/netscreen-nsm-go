@@ -45,18 +45,18 @@ func fmtTime(f float64) string {
 
 // jobsPage dispatches to the three nested views: the job list, a job's devices,
 // or a device's backups. errMsg, when set, shows a validation banner on the list.
-func (s *Server) jobsPage(jobID int64, host, errMsg string) string {
+func (s *Server) jobsPage(jobID int64, host, errMsg, taskID string) string {
 	if host != "" {
 		return s.backupsView(host, jobID)
 	}
 	if jobID != 0 {
-		return s.jobDevicesView(jobID)
+		return s.jobDevicesView(jobID, taskID)
 	}
-	return s.jobsListView(errMsg)
+	return s.jobsListView(errMsg, taskID)
 }
 
 // jobsListView: the create-job form and one row per scheduled job.
-func (s *Server) jobsListView(errMsg string) string {
+func (s *Server) jobsListView(errMsg, taskID string) string {
 	var opts strings.Builder
 	for _, iv := range intervals {
 		sel := ""
@@ -118,11 +118,16 @@ func (s *Server) jobsListView(errMsg string) string {
 	if errMsg != "" {
 		banner = "<section class=card><p style='color:#b00'>" + esc(errMsg) + "</p></section>"
 	}
-	return s.shell("Scheduled", banner+s.loadJobsSummaryCard()+create+list, "jobs", "", itoa(len(jobs))+" jobs")
+	taskCard, taskJS := s.inlineTaskSection(taskID, []string{"sched_run"}, "", "/jobs", false, true, 2*time.Minute)
+	extraTasks := ""
+	if s.tasks != nil && len(s.tasks.List()) > 0 {
+		extraTasks = s.backgroundTasksSummaryCard("Recent background tasks", 15, true)
+	}
+	return s.shell("Scheduled", banner+taskCard+s.loadJobsSummaryCard()+extraTasks+create+list, "jobs", taskJS, itoa(len(jobs))+" jobs")
 }
 
 // jobDevicesView: one row per device in a job, each linking to its backups.
-func (s *Server) jobDevicesView(jobID int64) string {
+func (s *Server) jobDevicesView(jobID int64, taskID string) string {
 	j := s.db.Job(jobID)
 	if j == nil {
 		return s.shell("Scheduled", "<section class=card><div class=body><p>Job not found. <a href='/jobs'>Back</a></p></div></section>", "jobs", "", "")
@@ -157,12 +162,14 @@ func (s *Server) jobDevicesView(jobID int64) string {
 	if len(j.Hosts) == 0 {
 		rows.WriteString("<tr><td colspan=4 class=muted>No devices in this job.</td></tr>")
 	}
-	body := "<section class=card><header><h2>" + esc(j.Name) + " <span class=muted>(" + esc(j.Kind) + ")</span></h2></header><div class=body>" +
+	jobBase := fmt.Sprintf("/jobs?job=%d", j.ID)
+	taskCard, taskJS := s.inlineTaskSection(taskID, []string{"sched_run"}, "", jobBase, false, true, 2*time.Minute)
+	body := taskCard + "<section class=card><header><h2>" + esc(j.Name) + " <span class=muted>(" + esc(j.Kind) + ")</span></h2></header><div class=body>" +
 		"<p class=muted><a href='/jobs'>← all jobs</a> &middot; " + esc(intervalLabel(j.IntervalMin)) +
 		" &middot; last run " + esc(fmtTime(j.LastRun)) + " &middot; next " + esc(fmtTime(j.NextRun)) + "</p>" +
 		"<table><thead><tr>" + header + "</tr></thead>" +
 		"<tbody>" + rows.String() + "</tbody></table></div></section>"
-	return s.shell("Scheduled", body, "jobs", "", "")
+	return s.shell("Scheduled", body, "jobs", taskJS, "")
 }
 
 // backupsView: one row per stored backup of a device, with download, diff and
@@ -232,26 +239,60 @@ func (s *Server) diffPage(host string, backupID int64) string {
 	return s.shell("Scheduled", body.String(), "jobs", "", "")
 }
 
-// uploadBackupDiff computes the running-vs-backup diff and stages the backup-only
-// lines as an operation plan (previewed and applied from the Operations tab).
-// When save is true the plan also saves the config after applying.
-func (s *Server) uploadBackupDiff(host string, backupID int64, save bool) error {
+// startUploadBackupDiff validates the backup and host synchronously, then
+// fetches the running config over SSH in the background, computes the diff,
+// and stages the restore plan in s.ops.
+func (s *Server) startUploadBackupDiff(host string, backupID int64, save bool) (*fw.Task, error) {
 	bhost, backupCfg, _, ok := s.db.BackupConfig(backupID)
 	if !ok || bhost != host {
-		return fmt.Errorf("backup not found for %s", host)
+		return nil, fmt.Errorf("backup not found for %s", host)
 	}
-	running, err := s.sched.RunningConfig(host)
-	if err != nil {
-		return err
+	if s.reg.Get(host) == nil {
+		return nil, fmt.Errorf("not loaded: %s", host)
 	}
-	d := fw.DiffConfigs(running, backupCfg)
-	if len(d.BackupOnly) == 0 {
-		s.ops.SetMessage(fmt.Sprintf("%s already matches backup #%d — nothing to send.", host, backupID))
-		return nil
-	}
-	label := fmt.Sprintf("restore %s from backup #%d (%d diff line(s))", host, backupID, len(d.BackupOnly))
-	_, err = s.ops.MakePlanItems(label, []fw.PlanItem{{Host: host, Commands: d.BackupOnly}}, save)
-	return err
+	label := fmt.Sprintf("Diff & stage restore for %s (backup #%d)", host, backupID)
+	h := s.tasks.Create("backup_upload", "upload", label, "/#operations", host, []string{host})
+	s.ops.SetMessage(fmt.Sprintf("Comparing %s running config to backup #%d (job %s)…", host, backupID, h.ID()))
+
+	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				msg := fmt.Sprintf("upload diff panic: %v", rec)
+				s.ops.SetMessage("upload: " + msg)
+				h.SetItemError(0, msg, "")
+				h.Complete(fw.TaskFailed, "", msg, "")
+			}
+		}()
+		h.SetItemRunning(0)
+		running, err := s.sched.RunningConfig(host)
+		if err != nil {
+			s.ops.SetMessage("upload: " + err.Error())
+			h.SetItemError(0, err.Error(), "")
+			h.Complete(fw.TaskFailed, "", err.Error(), "")
+			return
+		}
+		d := fw.DiffConfigs(running, backupCfg)
+		if len(d.BackupOnly) == 0 {
+			msg := fmt.Sprintf("%s already matches backup #%d — nothing to send.", host, backupID)
+			s.ops.SetMessage(msg)
+			h.SetItemOK(0, "already in sync", "", "")
+			h.Complete(fw.TaskCompleted, msg, "", "")
+			return
+		}
+		planLabel := fmt.Sprintf("restore %s from backup #%d (%d diff line(s))", host, backupID, len(d.BackupOnly))
+		pid, merr := s.ops.MakePlanItems(planLabel, []fw.PlanItem{{Host: host, Commands: d.BackupOnly}}, save)
+		if merr != nil {
+			s.ops.SetMessage("upload: " + merr.Error())
+			h.SetItemError(0, merr.Error(), "")
+			h.Complete(fw.TaskFailed, "", merr.Error(), "")
+			return
+		}
+		h.SetItemOK(0, fmt.Sprintf("%d diff line(s) staged", len(d.BackupOnly)), "", "")
+		h.Complete(fw.TaskCompleted, planLabel, "", pid)
+	}()
+
+	snap := h.Snapshot()
+	return &snap, nil
 }
 
 func itoa64(n int64) string { return fmt.Sprintf("%d", n) }
@@ -278,12 +319,17 @@ func backupNowForm(host, label string) string {
 // configCheckPage compares a device's running config to its most recent backup
 // and, when they differ, offers the diff and a fresh backup. Reached from the
 // Firewalls devices table ("check vs running").
-func (s *Server) configCheckPage(host string) string {
+func (s *Server) configCheckPage(host, taskID string) string {
 	title := esc(host) + " — running config vs last backup"
+	baseURL := "/configcheck"
+	if host != "" {
+		baseURL = "/configcheck?host=" + qesc(host)
+	}
+	taskCard, taskJS := s.inlineTaskSection(taskID, []string{"config_backup"}, host, baseURL, false, true, 2*time.Minute)
 	head := func(inner string) string {
-		return s.shell("config check", "<section class=card><header><h2>"+title+
+		return s.shell("config check", taskCard+"<section class=card><header><h2>"+title+
 			"</h2></header><div class=body><p class=muted><a href='/#firewalls'>← firewalls</a></p>"+
-			inner+"</div></section>", "firewalls", "", "")
+			inner+"</div></section>", "firewalls", taskJS, "")
 	}
 	if host == "" {
 		return head("<p>Choose a device from the Firewalls tab.</p>")

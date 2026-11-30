@@ -40,16 +40,21 @@ func manageRedirectURL(host, tab, msg, errMsg, out string) string {
 func (s *Server) handleManageRefresh(w http.ResponseWriter, r *http.Request) {
 	host := strings.TrimSpace(r.FormValue("host"))
 	tab := strings.TrimSpace(r.FormValue("tab"))
-	res, err := s.ops.RefreshDevice(s.mon, host)
+	retURL := manageRedirectURL(host, tab, "", "", "")
+	task, err := s.ops.StartRefreshDevice(s.tasks, s.mon, host, "manage_refresh", retURL)
 	if err != nil {
+		if wantsJSON(r) {
+			sendJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 		http.Redirect(w, r, manageRedirectURL(host, tab, "", "fetch failed: "+err.Error(), ""), http.StatusSeeOther)
 		return
 	}
-	if res.Refused != "" {
-		http.Redirect(w, r, manageRedirectURL(host, tab, "", res.Refused, ""), http.StatusSeeOther)
+	if wantsJSON(r) {
+		sendJSON(w, http.StatusAccepted, task)
 		return
 	}
-	http.Redirect(w, r, manageRedirectURL(host, tab, "Fetched live config from "+host, "", ""), http.StatusSeeOther)
+	http.Redirect(w, r, withTaskParam(retURL, task.ID), http.StatusSeeOther)
 }
 
 func (s *Server) handleManageStage(w http.ResponseWriter, r *http.Request) {
@@ -72,16 +77,21 @@ func (s *Server) handleManageStage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if mode == "push" {
-		res, err := s.ops.PushActionNow(s.mon, host, action, fields, save)
+		retURL := manageRedirectURL(host, tab, "", "", "")
+		task, err := s.ops.StartPushActionNow(s.tasks, s.mon, host, action, fields, save, retURL)
 		if err != nil {
+			if wantsJSON(r) {
+				sendJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+				return
+			}
 			http.Redirect(w, r, manageRedirectURL(host, tab, "", err.Error(), ""), http.StatusSeeOther)
 			return
 		}
-		if !res.OK {
-			http.Redirect(w, r, manageRedirectURL(host, tab, "", "push failed: "+res.Error, res.Output), http.StatusSeeOther)
+		if wantsJSON(r) {
+			sendJSON(w, http.StatusAccepted, task)
 			return
 		}
-		http.Redirect(w, r, manageRedirectURL(host, tab, "Pushed to "+host, "", res.Output), http.StatusSeeOther)
+		http.Redirect(w, r, withTaskParam(retURL, task.ID), http.StatusSeeOther)
 		return
 	}
 
@@ -111,16 +121,21 @@ func (s *Server) handleManagePush(w http.ResponseWriter, r *http.Request) {
 	host := strings.TrimSpace(r.FormValue("host"))
 	tab := strings.TrimSpace(r.FormValue("tab"))
 	save := r.FormValue("save") != ""
-	res, err := s.ops.PushStaged(s.mon, host, save)
+	retURL := manageRedirectURL(host, tab, "", "", "")
+	task, err := s.ops.StartPushStaged(s.tasks, s.mon, host, save, retURL)
 	if err != nil {
+		if wantsJSON(r) {
+			sendJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 		http.Redirect(w, r, manageRedirectURL(host, tab, "", err.Error(), ""), http.StatusSeeOther)
 		return
 	}
-	if !res.OK {
-		http.Redirect(w, r, manageRedirectURL(host, tab, "", "push failed: "+res.Error, res.Output), http.StatusSeeOther)
+	if wantsJSON(r) {
+		sendJSON(w, http.StatusAccepted, task)
 		return
 	}
-	http.Redirect(w, r, manageRedirectURL(host, tab, "Successfully pushed staged changes to "+host, "", res.Output), http.StatusSeeOther)
+	http.Redirect(w, r, withTaskParam(retURL, task.ID), http.StatusSeeOther)
 }
 
 func isBuiltinAddress(name string) bool {
@@ -153,7 +168,7 @@ func buildDatalist(id string, items []string) string {
 
 // managePage renders the interactive Addresses / Objects / Policies manager
 // with per-firewall staged changes and one-click push.
-func (s *Server) managePage(host string, hosts []string, activeTab, msg, errMsg, cliOut string) string {
+func (s *Server) managePage(host string, hosts []string, activeTab, msg, errMsg, cliOut, taskID string) string {
 	host = strings.TrimSpace(host)
 	switch activeTab {
 	case "addresses", "objects", "policies":
@@ -320,8 +335,13 @@ func (s *Server) managePage(host string, hosts []string, activeTab, msg, errMsg,
 	)
 
 	meta := fmt.Sprintf("%s &middot; %d staged", esc(host), len(staged))
+	manageBase := manageRedirectURL(host, activeTab, "", "", "")
+	taskCard, taskJS := s.inlineTaskSection(taskID, []string{"manage_refresh", "manage_push"}, host, manageBase, false, true, 2*time.Minute)
 	script := fmt.Sprintf(manageJS, activeTab)
-	return s.shell("Manage "+host, datalists+headerCard+banner.String()+stagedCard+panelsHTML, "manage", script, meta)
+	if taskJS != "" {
+		script += "\n" + taskJS
+	}
+	return s.shell("Manage "+host, datalists+headerCard+taskCard+banner.String()+stagedCard+panelsHTML, "manage", script, meta)
 }
 
 func (s *Server) manageAddressesPanel(host string, data *fw.DeviceData) string {

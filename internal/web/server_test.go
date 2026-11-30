@@ -27,7 +27,7 @@ func testServer(t *testing.T) http.Handler {
 
 func TestRoutesGET(t *testing.T) {
 	h := testServer(t)
-	for _, path := range []string{"/", "/manage", "/jobs", "/history", "/help", "/examples", "/nsm"} {
+	for _, path := range []string{"/", "/manage", "/jobs", "/tasks", "/history", "/help", "/examples", "/nsm"} {
 		rr := httptest.NewRecorder()
 		h.ServeHTTP(rr, httptest.NewRequest("GET", path, nil))
 		if rr.Code != 200 {

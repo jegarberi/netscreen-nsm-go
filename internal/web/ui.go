@@ -20,6 +20,7 @@ var nav = []struct{ Key, Href, Label string }{
 	{"device", "/device", "Device"},
 	{"history", "/history", "History"},
 	{"jobs", "/jobs", "Scheduled"},
+	{"tasks", "/tasks", "Tasks"},
 	{"nsm", "/nsm", "NSM"},
 	{"help", "/help", "CLI help"},
 	{"examples", "/examples", "Examples"},
@@ -77,12 +78,11 @@ const hostPickerJS = `(function(){
   });
 })();`
 
-// shell wraps Shell and automatically injects the live topbar indicator when a
-// background firewall load job is running so progress stays visible across all
-// pages.
+// shell wraps Shell and automatically injects the live topbar indicator when
+// any background job is running so progress stays visible across all pages.
 func (s *Server) shell(title, body, active, script, meta string) string {
-	if s != nil && s.reg != nil {
-		pill, extraJS := s.topbarLoadIndicator(active)
+	if s != nil {
+		pill, extraJS := s.topbarTaskIndicator(active)
 		if pill != "" {
 			if meta != "" {
 				meta = pill + " " + meta

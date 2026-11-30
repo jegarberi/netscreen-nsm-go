@@ -1,6 +1,7 @@
 package fw
 
 import (
+	"encoding/hex"
 	"strings"
 	"testing"
 )
@@ -47,15 +48,74 @@ end`
 
 func TestScriptBlockErrors(t *testing.T) {
 	for _, s := range []string{
-		"foreach id in $x",   // missing end
-		"if $x",              // missing end
-		"end",                // stray end
-		"else",               // stray else
-		"if 123\nend",        // condition not a $var
-		"foreach id $x\nend", // missing 'in $'
+		"foreach id in $x",          // missing end
+		"if $x",                     // missing end
+		"end",                       // stray end
+		"else",                      // stray else
+		"if 123\nend",               // condition not a $var
+		"foreach id $x\nend",        // missing 'in $'
+		"let id = random_device_id(42)", // unexpected argument
 	} {
 		if _, err := parseScript(s); err == nil {
 			t.Errorf("parseScript(%q) = nil, want error", s)
 		}
+	}
+}
+
+func TestScriptRandomDeviceID(t *testing.T) {
+	src := `
+let id1 = random_device_id()
+let id2 = random_device_id
+echo ${id1}
+run set nsm init id ${id1}
+run set nsm init id $id2
+`
+	steps, err := parseScript(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stepsNeedSSH(steps) {
+		t.Fatal("pure random_device_id script should not require SSH during preview")
+	}
+
+	// Execute via Ops.PlanScript across 2 hosts without any live SSH server.
+	reg := NewRegistry()
+	reg.Restore("10.0.0.1", "u", "p", "connected", "NS5GT", "5.4")
+	reg.Restore("10.0.0.2", "u", "p", "connected", "NS5GT", "5.4")
+	ops := NewOps(reg, nil)
+
+	items, logs, err := ops.PlanScript(src, []string{"10.0.0.1", "10.0.0.2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 || len(logs) != 2 {
+		t.Fatalf("items=%d logs=%d, want 2/2", len(items), len(logs))
+	}
+
+	seen := map[string]bool{}
+	for _, it := range items {
+		if len(it.Commands) != 2 {
+			t.Fatalf("host %s commands = %v, want 2", it.Host, it.Commands)
+		}
+		for _, cmd := range it.Commands {
+			id := strings.TrimPrefix(cmd, "set nsm init id ")
+			if len(id) != 42 {
+				t.Fatalf("device id %q len = %d, want 42", id, len(id))
+			}
+			if id != strings.ToLower(id) {
+				t.Fatalf("device id %q is not lowercase hex", id)
+			}
+			raw, decErr := hex.DecodeString(id)
+			if decErr != nil || len(raw) != 21 {
+				t.Fatalf("device id %q invalid 21-byte hex: err=%v len=%d", id, decErr, len(raw))
+			}
+			if seen[id] {
+				t.Fatalf("duplicate random device id generated: %q", id)
+			}
+			seen[id] = true
+		}
+	}
+	if len(seen) != 4 {
+		t.Fatalf("expected 4 unique random device IDs across 2 hosts x 2 calls, got %d", len(seen))
 	}
 }

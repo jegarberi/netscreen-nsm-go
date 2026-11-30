@@ -205,7 +205,7 @@ func statusHTML(host string, reach fw.Reach, snap *fw.Snapshot) string {
 }
 
 // devicePage is the device overview (fw_device.page).
-func (s *Server) devicePage(host string, hosts []string, banner string) string {
+func (s *Server) devicePage(host string, hosts []string, banner, taskID string) string {
 	var picker strings.Builder
 	picker.WriteString("<form method=get action=/device class=row style='gap:8px'><select name=host onchange='this.form.submit()'>")
 	picker.WriteString("<option value=''>choose a firewall</option>")
@@ -222,6 +222,16 @@ func (s *Server) devicePage(host string, hosts []string, banner string) string {
 	}
 	picker.WriteString("</form>")
 	body := ""
+	script := ""
+	if host != "" || taskID != "" {
+		devBase := "/device"
+		if host != "" {
+			devBase = "/device?host=" + qesc(host)
+		}
+		taskCard, taskJS := s.inlineTaskSection(taskID, []string{"device_refresh"}, host, devBase, false, true, 2*time.Minute)
+		body += taskCard
+		script = taskJS
+	}
 	if banner != "" {
 		body += "<section class=card><p style='color:#b00'>" + esc(banner) + "</p></section>"
 	}
@@ -240,5 +250,5 @@ func (s *Server) devicePage(host string, hosts []string, banner string) string {
 			body += "<section class=card><p class=muted>No stored data for this device yet.</p></section>"
 		}
 	}
-	return s.shell("device", "<section class=card>"+picker.String()+"</section>"+body, "device", "", "")
+	return s.shell("device", "<section class=card>"+picker.String()+"</section>"+body, "device", script, "")
 }

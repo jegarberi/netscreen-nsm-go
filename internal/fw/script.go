@@ -1,6 +1,8 @@
 package fw
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -15,6 +17,7 @@ type stepKind int
 const (
 	stepFind stepKind = iota
 	stepGet
+	stepRandomDeviceID
 	stepDelete
 	stepRun
 	stepEcho
@@ -164,8 +167,14 @@ func parseSimple(line string, lineNo int) (step, error) {
 			return step{line: lineNo, kind: stepFind, name: name, findArg: args}, nil
 		case strings.HasPrefix(rest, "get ") || strings.HasPrefix(rest, "show "):
 			return step{line: lineNo, kind: stepGet, name: name, text: rest}, nil
+		case rest == "random_device_id" || strings.HasPrefix(rest, "random_device_id(") || strings.HasPrefix(rest, "random_device_id "):
+			arg := strings.TrimSpace(strings.TrimPrefix(rest, "random_device_id"))
+			if arg == "" || (strings.HasPrefix(arg, "(") && strings.HasSuffix(arg, ")") && strings.TrimSpace(arg[1:len(arg)-1]) == "") {
+				return step{line: lineNo, kind: stepRandomDeviceID, name: name}, nil
+			}
+			return step{}, verr("line %d: random_device_id() takes no arguments", lineNo)
 		default:
-			return step{}, verr("line %d: let takes 'find ...' or 'get ...'", lineNo)
+			return step{}, verr("line %d: let takes 'find ...', 'get ...' or 'random_device_id()'", lineNo)
 		}
 	}
 	if m := reDelete.FindStringSubmatch(line); m != nil {
@@ -301,6 +310,35 @@ func (ex *scriptExec) eval(c condition, line int) (bool, error) {
 	return res != c.negate, nil
 }
 
+// randomDeviceID generates a cryptographically random 42-character lowercase
+// hex device ID (21 bytes, matching ScreenOS NSM key-exchange ID length).
+func randomDeviceID() (string, error) {
+	b := make([]byte, 21)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// stepsNeedSSH reports whether any step in the script reads live state over SSH.
+func stepsNeedSSH(steps []step) bool {
+	for _, s := range steps {
+		switch s.kind {
+		case stepFind, stepGet:
+			return true
+		case stepIf:
+			if stepsNeedSSH(s.body) || stepsNeedSSH(s.elseBody) {
+				return true
+			}
+		case stepForeach:
+			if stepsNeedSSH(s.body) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (ex *scriptExec) run(steps []step) error {
 	for _, s := range steps {
 		switch s.kind {
@@ -327,6 +365,12 @@ func (ex *scriptExec) run(steps []step) error {
 				return verr("%s line %d: %s", ex.host, s.line, truncate(rerr.Error(), 150))
 			}
 			ex.vars[s.name] = scriptVar{str: strings.TrimSpace(out)}
+		case stepRandomDeviceID:
+			id, err := randomDeviceID()
+			if err != nil {
+				return verr("line %d: random_device_id: %s", s.line, err.Error())
+			}
+			ex.vars[s.name] = scriptVar{str: id}
 		case stepDelete:
 			v, ok := ex.vars[s.text]
 			if !ok || !v.list {
@@ -396,17 +440,24 @@ func (o *Ops) PlanScript(text string, hosts []string) ([]PlanItem, []string, err
 	}
 	var items []PlanItem
 	var logs []string
+	needSSH := stepsNeedSSH(steps)
 	for _, h := range hosts {
 		e := o.reg.Get(h)
 		if e == nil {
 			return nil, nil, verr("not loaded: %s", h)
 		}
-		fw, oerr := screenos.Open(h, e.User, e.Password, 22)
-		if oerr != nil {
-			return nil, nil, verr("%s: %s", h, truncate(oerr.Error(), 150))
+		var dev *screenos.Firewall
+		if needSSH {
+			var oerr error
+			dev, oerr = screenos.Open(h, e.User, e.Password, 22)
+			if oerr != nil {
+				return nil, nil, verr("%s: %s", h, truncate(oerr.Error(), 150))
+			}
 		}
-		commands, log, rerr := runScriptHost(steps, fw, h)
-		fw.Close()
+		commands, log, rerr := runScriptHost(steps, dev, h)
+		if dev != nil {
+			dev.Close()
+		}
 		if rerr != nil {
 			return nil, nil, rerr
 		}
