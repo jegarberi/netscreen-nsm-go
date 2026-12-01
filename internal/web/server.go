@@ -203,6 +203,8 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 	case path == "/nsm":
 		pauseParam := q.Get("pause")
 		send(w, 200, s.nsmPage(q.Get("host"), q.Get("kind"), q.Get("q"), pauseParam, strings.TrimSpace(q.Get("task"))))
+	case path == "/nsm/events":
+		s.handleNSMEvents(w, r)
 	case path == "/metrics":
 		send(w, 200, s.metricsPage(q.Get("host"), q.Get("kind")))
 	case path == "/help":

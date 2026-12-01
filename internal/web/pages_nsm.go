@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"hash/fnv"
 	"net"
 	"net/http"
 	"net/url"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -245,6 +247,55 @@ func (s *Server) hostIPsCard() string {
 		"<p class=muted>NSM only sees IPs, so hostnames are matched by these stored addresses. A failed refresh keeps the previous ones.</p>" +
 		"<table><thead><tr><th>Hostname</th><th>IPs</th><th>Resolved</th><th>Last lookup</th></tr></thead><tbody>" +
 		rows.String() + "</tbody></table></section>"
+}
+
+// maxNSMEvents is how many event rows the NSM page shows.
+const maxNSMEvents = 500
+
+// nsmEventRows renders event table rows, newest first.
+func nsmEventRows(events []nsp.Event, kind, q string, pause bool) string {
+	var rows strings.Builder
+	for _, e := range events {
+		detailCell := esc(e.Detail)
+		if e.Decoded != "" {
+			detailCell += fmt.Sprintf(
+				"<details style='margin-top:4px'><summary class=muted style='cursor:pointer'>decoded payload</summary>"+
+					"<pre class=mono style='margin:4px 0 0;white-space:pre-wrap;font-size:12px'>%s</pre></details>",
+				esc(e.Decoded),
+			)
+		}
+		devCell := esc(e.IP)
+		if e.IP != "" {
+			devCell = fmt.Sprintf("<a href='%s'>%s</a>", esc(nsmURL(e.IP, kind, q, pause)), esc(e.IP))
+		}
+		rows.WriteString(fmt.Sprintf("<tr><td style='white-space:nowrap'>%s</td><td class=mono style='white-space:nowrap'>%s</td><td style='white-space:nowrap;%s'>%s</td><td>%s</td></tr>",
+			e.Time.Format("15:04:05"), devCell, nsmEventStyle(e.Kind), esc(e.Kind), detailCell))
+	}
+	return rows.String()
+}
+
+// pairedFingerprint changes whenever the paired devices table would look different.
+func pairedFingerprint(paired []pairedNSMRow) string {
+	h := fnv.New64a()
+	for _, d := range paired {
+		d.DirtyAt = time.Time{} // moves with every report of an already dirty device
+		fmt.Fprintf(h, "%+v\n", d)
+	}
+	return strconv.FormatUint(h.Sum64(), 16)
+}
+
+// handleNSMEvents answers the NSM page's poll with only the events after ?after=.
+func (s *Server) handleNSMEvents(w http.ResponseWriter, r *http.Request) {
+	v := r.URL.Query()
+	kind, q := strings.TrimSpace(v.Get("kind")), strings.TrimSpace(v.Get("q"))
+	events, seq := nsp.Events.Since(atoi64(v.Get("after")), strings.TrimSpace(v.Get("host")), kind, q, maxNSMEvents)
+	sendJSON(w, http.StatusOK, map[string]any{
+		"seq":    seq,
+		"rows":   nsmEventRows(events, kind, q, false),
+		"total":  nsp.Events.Count(),
+		"paired": pairedFingerprint(s.pairedNSMDevices()),
+		"time":   time.Now().Format("15:04:05"),
+	})
 }
 
 func nsmEventStyle(kind string) string {
@@ -498,41 +549,25 @@ func (s *Server) nsmPage(host, kind, q, pauseParam, taskID string) string {
 	)
 
 	totalEvents := nsp.Events.Count()
-	events := nsp.Events.RecentFiltered(host, kind, q, 500)
-	var rows strings.Builder
-	for _, e := range events {
-		detailCell := esc(e.Detail)
-		if e.Decoded != "" {
-			detailCell += fmt.Sprintf(
-				"<details style='margin-top:4px'><summary class=muted style='cursor:pointer'>decoded payload</summary>"+
-					"<pre class=mono style='margin:4px 0 0;white-space:pre-wrap;font-size:12px'>%s</pre></details>",
-				esc(e.Decoded),
-			)
-		}
-		devCell := esc(e.IP)
-		if e.IP != "" {
-			devCell = fmt.Sprintf("<a href='%s'>%s</a>", esc(nsmURL(e.IP, kind, q, pause)), esc(e.IP))
-		}
-		rows.WriteString(fmt.Sprintf("<tr><td style='white-space:nowrap'>%s</td><td class=mono style='white-space:nowrap'>%s</td><td style='white-space:nowrap;%s'>%s</td><td>%s</td></tr>",
-			e.Time.Format("15:04:05"), devCell, nsmEventStyle(e.Kind), esc(e.Kind), detailCell))
-	}
+	events, seq := nsp.Events.Since(0, host, kind, q, maxNSMEvents)
+	rows := nsmEventRows(events, kind, q, pause)
 	table := "<p class=muted>No matching NSM events.</p>"
 	if len(events) == 0 && totalEvents == 0 {
 		table = "<p class=muted>No NSM device activity yet. Devices appear here when a ScreenOS firewall connects to the NSM port (7800).</p>"
 	} else if len(events) > 0 {
-		table = "<table><thead><tr><th>Time</th><th>Device</th><th>Event</th><th>Decoded / Detail</th></tr></thead><tbody>" +
-			rows.String() + "</tbody></table>"
+		table = "<table><thead><tr><th>Time</th><th>Device</th><th>Event</th><th>Decoded / Detail</th></tr></thead>" +
+			fmt.Sprintf("<tbody id=nsm-events-tbody data-max=%d>", maxNSMEvents) + rows + "</tbody></table>"
 	}
 	countLabel := fmt.Sprintf("%d events", len(events))
 	if len(events) != totalEvents {
 		countLabel = fmt.Sprintf("showing %d of %d events", len(events), totalEvents)
 	}
 	activityCard := fmt.Sprintf(
-		"<section class=card><header><h2>NSM device activity</h2><span class=muted>%s</span>%s</header>"+
+		"<section class=card><header><h2>NSM device activity</h2><span class=muted id=nsm-events data-seq=%d data-paired=%s>%s</span>%s</header>"+
 			"<p class=muted>Live decoded frames from the NSP/CSP listener (<code>nsCryptoMTMPlug</code> + <code>nsNthConnPlug</code>): "+
 			"<code>PET 0x81000102</code> &rarr; <code>#1/#2</code> OTP RSA exchange &rarr; <code>#3/#4</code> AES-CBC key agreement "+
 			"&rarr; <code>#5</code> encrypted NthConn/NSP tunnel.</p>%s%s</section>",
-		countLabel, refreshControls, filterBar, table,
+		seq, pairedFingerprint(paired), countLabel, refreshControls, filterBar, table,
 	)
 
 	const nsmScript = `(function(){
@@ -588,13 +623,44 @@ func (s *Server) nsmPage(host, kind, q, pauseParam, taskID string) string {
       btn.textContent = 'Pause auto-refresh';
     }
   }
+  // Fetch only the events that are new since the last poll. The rest of the page
+  // is refreshed only when the paired devices changed.
+  var ev = document.getElementById('nsm-events');
+  var seq = ev.dataset.seq, busy = false;
+  function poll() {
+    if (busy) return;
+    busy = true;
+    var u = new URLSearchParams(location.search);
+    u.set('after', seq);
+    fetch('/nsm/events?' + u, {cache:'no-store', signal: page.signal()})
+      .then(function(r){ if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function(d){
+        page.offline(false);
+        if (paused || isInspecting()) return; // same events come again next time
+        var tb = document.getElementById('nsm-events-tbody');
+        if (d.paired !== ev.dataset.paired || (d.rows && !tb)) { page.refresh(); return; }
+        seq = d.seq;
+        document.getElementById('nsm-events-time').textContent = d.time;
+        if (d.rows) {
+          tb.insertAdjacentHTML('afterbegin', d.rows);
+          while (tb.rows.length > +tb.dataset.max) tb.deleteRow(-1);
+          if (window.htmx) htmx.process(tb);
+        }
+        var n = tb ? tb.rows.length : 0;
+        var label = n === d.total ? n + ' events' : 'showing ' + n + ' of ' + d.total + ' events';
+        ev.textContent = label;
+        document.getElementById('nsm-events-count').textContent = label;
+      })
+      .catch(function(e){ if (e.name !== 'AbortError') page.offline(true); })
+      .finally(function(){ busy = false; });
+  }
   function schedule() {
     if (timer) { clearInterval(timer); timer = null; }
     if (!paused) {
       timer = page.every(function(){
-        if (paused) return;
-        if (isInspecting()) { render(); return; }
-        page.refresh();
+        if (paused || document.hidden) return;
+        render();
+        if (!isInspecting()) poll();
       }, 5000);
     }
   }
@@ -678,6 +744,6 @@ func (s *Server) nsmPage(host, kind, q, pauseParam, taskID string) string {
   schedule();
 })();`
 
-	meta := fmt.Sprintf("%d paired &middot; %s &middot; %s", len(paired), countLabel, time.Now().Format("15:04:05"))
+	meta := fmt.Sprintf("%d paired &middot; <span id=nsm-events-count>%s</span> &middot; <span id=nsm-events-time>%s</span>", len(paired), countLabel, time.Now().Format("15:04:05"))
 	return s.shell("NSM events", pairedCard+taskCard+s.hostIPsCard()+activityCard, "nsm", nsmScript+"\n"+taskJS, meta)
 }

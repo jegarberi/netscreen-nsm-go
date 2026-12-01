@@ -9,6 +9,7 @@ import (
 
 // Event is one NSM activity record from a device connection.
 type Event struct {
+	Seq     int64 // increases with every event, also across restarts
 	Time    time.Time
 	IP      string
 	Kind    string // connected | pet | hello-verified | hello-failed | reply | message-3 | message-3-failed | tunnel-up | nth-cfg | heartbeat | nsp-msg | nsp-raw | nth-log | tunnel-data | crypto-error | closed
@@ -21,10 +22,11 @@ type eventLog struct {
 	mu   sync.Mutex
 	ring []Event
 	max  int
+	seq  int64 // of the newest event
 }
 
 // Events is the process-wide NSM activity log.
-var Events = &eventLog{max: 2000}
+var Events = &eventLog{max: 2000, seq: time.Now().UnixMicro()}
 
 // Add records a plain event without a separate decoded breakdown.
 func (l *eventLog) Add(ip, kind, detail string) {
@@ -35,7 +37,9 @@ func (l *eventLog) Add(ip, kind, detail string) {
 func (l *eventLog) AddDecoded(ip, kind, detail, decoded string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.seq++
 	l.ring = append(l.ring, Event{
+		Seq:     l.seq,
 		Time:    time.Now(),
 		IP:      ip,
 		Kind:    kind,
@@ -81,6 +85,13 @@ func (l *eventLog) Recent(limit int) []Event {
 // optional host IP, view/kind filter ("", "decoded", "logs", "nsp", "handshake",
 // "errors", "no-hb", or an exact event Kind), and case-insensitive substring query.
 func (l *eventLog) RecentFiltered(host, filter, query string, limit int) []Event {
+	out, _ := l.Since(0, host, filter, query, limit)
+	return out
+}
+
+// Since is RecentFiltered for the events after sequence number after. It also
+// returns the log's newest sequence number, to pass as after next time.
+func (l *eventLog) Since(after int64, host, filter, query string, limit int) ([]Event, int64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	host = strings.TrimSpace(host)
@@ -94,6 +105,9 @@ func (l *eventLog) RecentFiltered(host, filter, query string, limit int) []Event
 	out := make([]Event, 0, limit)
 	for i := n - 1; i >= 0 && len(out) < limit; i-- {
 		e := l.ring[i]
+		if e.Seq <= after {
+			break
+		}
 		if host != "" && e.IP != host {
 			continue
 		}
@@ -105,7 +119,7 @@ func (l *eventLog) RecentFiltered(host, filter, query string, limit int) []Event
 		}
 		out = append(out, e)
 	}
-	return out
+	return out, l.seq
 }
 
 func matchEventFilter(kind, filter string) bool {

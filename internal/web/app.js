@@ -15,6 +15,10 @@
     },
     // innerHTML whose links and forms are boosted too.
     html: function(el, html){ el.innerHTML = html; if (window.htmx) htmx.process(el); },
+    offline: function(on){
+      var el = document.getElementById('net-error');
+      if (el) el.classList.toggle('hidden', !on);
+    },
     // Reload the current page in place. Waits for a request the user started.
     refresh: function(){
       if (!window.htmx) { location.reload(); return; }
@@ -27,12 +31,6 @@
   document.addEventListener('htmx:afterRequest', function(){ pending = Math.max(0, pending - 1); });
   // Back/Forward must not be overwritten by a response still on its way.
   window.addEventListener('popstate', function(){ if (window.htmx) htmx.trigger(document.body, 'htmx:abort'); });
-  document.addEventListener('htmx:sendError', function(){
-    var el = document.getElementById('net-error');
-    if (el) el.classList.remove('hidden');
-  });
-  document.addEventListener('htmx:afterOnLoad', function(){
-    var el = document.getElementById('net-error');
-    if (el) el.classList.add('hidden');
-  });
+  document.addEventListener('htmx:sendError', function(){ page.offline(true); });
+  document.addEventListener('htmx:afterOnLoad', function(){ page.offline(false); });
 })();
