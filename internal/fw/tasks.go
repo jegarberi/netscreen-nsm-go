@@ -12,11 +12,13 @@ const (
 	TaskRunning   = "running"
 	TaskCompleted = "completed"
 	TaskFailed    = "failed"
+	TaskCancelled = "cancelled"
 
-	TaskItemQueued  = "queued"
-	TaskItemRunning = "running"
-	TaskItemOK      = "ok"
-	TaskItemError   = "error"
+	TaskItemQueued    = "queued"
+	TaskItemRunning   = "running"
+	TaskItemOK        = "ok"
+	TaskItemError     = "error"
+	TaskItemCancelled = "cancelled"
 
 	defaultTaskConcurrency = 8
 	maxRetainedTasks       = 100
@@ -44,6 +46,7 @@ type Task struct {
 	Done       int        `json:"done"`
 	Succeeded  int        `json:"succeeded"`
 	Failed     int        `json:"failed"`
+	Cancelled  int        `json:"cancelled,omitempty"`
 	InProgress int        `json:"in_progress"`
 	Queued     int        `json:"queued"`
 	Percent    int        `json:"percent"`
@@ -73,13 +76,14 @@ type taskState struct {
 	items      []TaskItem
 	createdAt  time.Time
 	finishedAt time.Time
+	cancelled  bool
 	done       chan struct{}
 	closeOnce  sync.Once
 }
 
 func (st *taskState) snapshot() Task {
 	total := len(st.items)
-	var succeeded, failed, inProgress, queued int
+	var succeeded, failed, cancelled, inProgress, queued int
 	items := make([]TaskItem, total)
 	for i, it := range st.items {
 		items[i] = it
@@ -88,13 +92,15 @@ func (st *taskState) snapshot() Task {
 			succeeded++
 		case TaskItemError:
 			failed++
+		case TaskItemCancelled:
+			cancelled++
 		case TaskItemRunning:
 			inProgress++
 		default:
 			queued++
 		}
 	}
-	done := succeeded + failed
+	done := succeeded + failed + cancelled
 	percent := 100
 	if total > 0 {
 		percent = (done * 100) / total
@@ -125,6 +131,7 @@ func (st *taskState) snapshot() Task {
 		Done:       done,
 		Succeeded:  succeeded,
 		Failed:     failed,
+		Cancelled:  cancelled,
 		InProgress: inProgress,
 		Queued:     queued,
 		Percent:    percent,
@@ -148,6 +155,93 @@ type TaskManager struct {
 	tasks       map[string]*taskState
 	order       []string // newest first
 	concurrency int
+	store       *DB        // optional: task snapshots are written here
+	persistMu   sync.Mutex // orders snapshot writes so the newest state lands last
+}
+
+// SetStore makes the manager write every task state change to db.
+func (m *TaskManager) SetStore(db *DB) {
+	m.mu.Lock()
+	m.store = db
+	m.mu.Unlock()
+}
+
+// persist writes the current snapshot of a task. It must be called without m.mu held.
+func (m *TaskManager) persist(id string) {
+	m.mu.Lock()
+	store := m.store
+	m.mu.Unlock()
+	if store == nil {
+		return
+	}
+	m.persistMu.Lock()
+	defer m.persistMu.Unlock()
+	m.mu.Lock()
+	st := m.tasks[id]
+	if st == nil {
+		m.mu.Unlock()
+		return
+	}
+	snap := st.snapshot()
+	m.mu.Unlock()
+	store.SaveTask(snap)
+}
+
+// Restore loads tasks saved by an earlier run, newest first. A task still marked
+// running was interrupted by the restart: it is marked failed, its running items
+// as failed and its queued items as cancelled.
+func (m *TaskManager) Restore(tasks []Task) {
+	var interrupted []string
+	m.mu.Lock()
+	if m.tasks == nil {
+		m.tasks = map[string]*taskState{}
+	}
+	for _, t := range tasks {
+		if _, dup := m.tasks[t.ID]; dup {
+			continue
+		}
+		st := &taskState{
+			id:        t.ID,
+			kind:      t.Kind,
+			label:     t.Label,
+			status:    t.Status,
+			message:   t.Message,
+			errMsg:    t.Error,
+			errors:    append([]string(nil), t.Errors...),
+			returnURL: t.ReturnURL,
+			planID:    t.PlanID,
+			host:      t.Host,
+			items:     append([]TaskItem(nil), t.Items...),
+			createdAt: time.Unix(t.CreatedAt, 0),
+			cancelled: t.Status == TaskCancelled,
+			done:      make(chan struct{}),
+		}
+		if t.FinishedAt != 0 {
+			st.finishedAt = time.Unix(t.FinishedAt, 0)
+		}
+		if st.status == TaskRunning {
+			st.status = TaskFailed
+			st.errMsg = "interrupted: the server restarted while this task was running"
+			st.finishedAt = time.Now()
+			for i := range st.items {
+				switch st.items[i].Status {
+				case TaskItemRunning:
+					st.items[i].Status = TaskItemError
+					st.items[i].Error = "interrupted by server restart"
+				case TaskItemQueued:
+					st.items[i].Status = TaskItemCancelled
+				}
+			}
+			interrupted = append(interrupted, st.id)
+		}
+		close(st.done)
+		m.tasks[st.id] = st
+		m.order = append(m.order, st.id)
+	}
+	m.mu.Unlock()
+	for _, id := range interrupted {
+		m.persist(id)
+	}
 }
 
 // NewTaskManager creates an empty background task manager.
@@ -225,6 +319,7 @@ func (m *TaskManager) Create(kind, prefix, label, returnURL, host string, target
 	m.order = append([]string{st.id}, m.order...)
 	m.pruneLocked()
 	m.mu.Unlock()
+	m.persist(st.id)
 
 	return &TaskHandle{mgr: m, st: st}
 }
@@ -264,6 +359,41 @@ func (h *TaskHandle) Snapshot() Task {
 	return h.st.snapshot()
 }
 
+// markQueuedCancelled marks every item that never started as cancelled. Caller holds the manager lock.
+func markQueuedCancelled(st *taskState) {
+	now := time.Now().Unix()
+	for i := range st.items {
+		if st.items[i].Status == TaskItemQueued {
+			st.items[i].Status = TaskItemCancelled
+			st.items[i].FinishedAt = now
+		}
+	}
+}
+
+// Cancelled reports whether cancellation was requested for this task.
+func (h *TaskHandle) Cancelled() bool {
+	h.mgr.mu.Lock()
+	defer h.mgr.mu.Unlock()
+	return h.st.cancelled
+}
+
+// Cancel stops a running task: items that have not started are marked cancelled
+// and never run. Items already running finish, since an SSH session cannot be
+// interrupted safely. It reports whether a running task was found.
+func (m *TaskManager) Cancel(id string) bool {
+	m.mu.Lock()
+	st := m.tasks[id]
+	if st == nil || st.status != TaskRunning || st.cancelled {
+		m.mu.Unlock()
+		return false
+	}
+	st.cancelled = true
+	markQueuedCancelled(st)
+	m.mu.Unlock()
+	m.persist(id)
+	return true
+}
+
 // SetItemRunning marks item idx as currently executing.
 func (h *TaskHandle) SetItemRunning(idx int) {
 	h.mgr.mu.Lock()
@@ -286,6 +416,7 @@ func (h *TaskHandle) SetItemOK(idx int, detail, output, backupID string) {
 		h.st.items[idx].FinishedAt = time.Now().Unix()
 	}
 	h.mgr.mu.Unlock()
+	h.mgr.persist(h.st.id)
 }
 
 // SetItemError marks item idx as failed with an error message and optional output.
@@ -300,16 +431,23 @@ func (h *TaskHandle) SetItemError(idx int, errMsg, output string) {
 		h.st.items[idx].FinishedAt = time.Now().Unix()
 	}
 	h.mgr.mu.Unlock()
+	h.mgr.persist(h.st.id)
 }
 
 // Complete marks the task completed or failed, updates its summary/plan metadata,
 // and closes its done channel. Safe to call once; extra calls are ignored.
 func (h *TaskHandle) Complete(status, message, errMsg, planID string) {
 	h.st.closeOnce.Do(func() {
-		if status != TaskFailed {
+		h.mgr.mu.Lock()
+		if h.st.cancelled {
+			status = TaskCancelled
+			if message == "" {
+				message = "cancelled by user"
+			}
+			markQueuedCancelled(h.st)
+		} else if status != TaskFailed {
 			status = TaskCompleted
 		}
-		h.mgr.mu.Lock()
 		h.st.status = status
 		h.st.message = message
 		h.st.errMsg = errMsg
@@ -318,6 +456,7 @@ func (h *TaskHandle) Complete(status, message, errMsg, planID string) {
 		h.mgr.pruneLocked()
 		h.mgr.mu.Unlock()
 		close(h.st.done)
+		h.mgr.persist(h.st.id)
 	})
 }
 
@@ -348,6 +487,9 @@ func (m *TaskManager) RunParallel(h *TaskHandle, fn func(idx int)) {
 		go func() {
 			defer wg.Done()
 			for idx := range workCh {
+				if h.Cancelled() {
+					continue
+				}
 				h.SetItemRunning(idx)
 				func() {
 					defer func() {

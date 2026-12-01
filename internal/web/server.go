@@ -22,15 +22,24 @@ type Server struct {
 	mon   *fw.Monitor
 	sched *fw.Scheduler
 	tasks *fw.TaskManager
+	retry *fw.Retrier
 }
 
 // New wires the UI to the manager components.
 func New(reg *fw.Registry, db *fw.DB, ops *fw.Ops, mon *fw.Monitor, sched *fw.Scheduler) *Server {
 	tm := fw.NewTaskManager()
+	if db != nil {
+		tm.SetStore(db)
+		tm.Restore(db.LoadTasks())
+	}
 	if sched != nil {
 		sched.SetTaskManager(tm)
 	}
-	return &Server{reg: reg, db: db, ops: ops, mon: mon, sched: sched, tasks: tm}
+	s := &Server{reg: reg, db: db, ops: ops, mon: mon, sched: sched, tasks: tm, retry: fw.NewRetrier(mon, db, nil)}
+	if db != nil {
+		s.retry.Restore(s.bindLaunch)
+	}
+	return s
 }
 
 // Tasks returns the server's unified background task manager.
@@ -189,6 +198,8 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 	case path == "/nsm":
 		pauseParam := q.Get("pause")
 		send(w, 200, s.nsmPage(q.Get("host"), q.Get("kind"), q.Get("q"), pauseParam))
+	case path == "/metrics":
+		send(w, 200, s.metricsPage(q.Get("host"), q.Get("kind")))
 	case path == "/help":
 		send(w, 200, s.helpPage())
 	case path == "/examples":
@@ -227,14 +238,16 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 	case "/ops/preview":
 		fields := fw.Fields{}
 		for k, v := range r.Form {
-			if k != "host" && k != "action" && k != "save" && len(v) > 0 {
+			if k != "host" && k != "action" && k != "save" && k != "retry_unreachable" && len(v) > 0 {
 				fields[k] = v[0]
 			}
 		}
 		action := r.FormValue("action")
 		save := r.FormValue("save") != ""
 		if s.ops.NeedsSSHForPlan(action, fields) {
-			task, err := s.ops.StartMakePlan(s.tasks, action, fields, r.Form["host"], save)
+			task, down, err := s.launchDeviceTask("Operations: "+action, kindOpsPreview,
+				launchSpec{Action: action, Fields: fields, Save: save}, r.Form["host"],
+				r.FormValue("retry_unreachable") != "")
 			if err != nil {
 				s.ops.SetMessage("not previewed: " + err.Error())
 				if wantsJSON(r) {
@@ -242,6 +255,10 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 					return
 				}
 				send(w, 200, s.render())
+				return
+			}
+			if task == nil {
+				s.respondWaiting(w, r, "Operations", down)
 				return
 			}
 			if wantsJSON(r) {
@@ -255,8 +272,16 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 			s.ops.SetMessage("not previewed: " + err.Error())
 		}
 		send(w, 200, s.render())
+	case "/retry/cancel":
+		s.handleRetryCancel(w, r)
+	case "/tasks/cancel":
+		id := strings.TrimSpace(r.FormValue("id"))
+		s.tasks.Cancel(id)
+		http.Redirect(w, r, "/tasks?id="+qesc(id), http.StatusSeeOther)
 	case "/script/preview":
-		task, err := s.ops.StartScriptPlan(s.tasks, r.FormValue("script"), r.Form["host"])
+		task, down, err := s.launchDeviceTask("Script preview", kindScriptPreview,
+			launchSpec{Script: r.FormValue("script")}, r.Form["host"],
+			r.FormValue("retry_unreachable") != "")
 		if err != nil {
 			s.ops.SetMessage("script not previewed: " + err.Error())
 			if wantsJSON(r) {
@@ -264,6 +289,10 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			send(w, 200, s.render())
+			return
+		}
+		if task == nil {
+			s.respondWaiting(w, r, "Script", down)
 			return
 		}
 		if wantsJSON(r) {
@@ -289,7 +318,8 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, withTaskParam(retURL, task.ID), http.StatusSeeOther)
 	case "/ids/align":
-		task, err := s.ops.StartAlignPlan(s.tasks, r.Form["host"])
+		task, down, err := s.launchDeviceTask("Align policy IDs", kindAlignPreview,
+			launchSpec{}, r.Form["host"], r.FormValue("retry_unreachable") != "")
 		if err != nil {
 			s.ops.SetMessage("alignment not planned: " + err.Error())
 			if wantsJSON(r) {
@@ -297,6 +327,10 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			send(w, 200, s.render())
+			return
+		}
+		if task == nil {
+			s.respondWaiting(w, r, "Alignment", down)
 			return
 		}
 		if wantsJSON(r) {

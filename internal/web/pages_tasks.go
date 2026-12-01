@@ -481,7 +481,7 @@ func (s *Server) backgroundTasksSummaryCard(title string, limit int, hideIfEmpty
 				"<span class='mono muted'>%d / %d (%d%%)</span></td>"+
 				"<td><span style='color:var(--ok)'>%d ok</span> &middot; <span style='color:var(--bad)'>%d err</span></td>"+
 				"<td style='white-space:nowrap'>%s</td>"+
-				"<td style='white-space:nowrap'><a class=btn href='/tasks?id=%s'>Inspect</a> <a class=btn href='%s'>Open</a></td></tr>",
+				"<td style='white-space:nowrap'><a class=btn href='/tasks?id=%s'>Inspect</a> <a class=btn href='%s'>Open</a>%s</td></tr>",
 			qesc(t.ID), esc(t.ID),
 			esc(taskKindLabel(t.Kind)),
 			esc(t.Label),
@@ -490,7 +490,7 @@ func (s *Server) backgroundTasksSummaryCard(title string, limit int, hideIfEmpty
 			t.Done, t.Total, t.Percent,
 			t.Succeeded, t.Failed,
 			esc(time.Unix(t.CreatedAt, 0).Format("2006-01-02 15:04:05")),
-			qesc(t.ID), attrEsc(openHref),
+			qesc(t.ID), attrEsc(openHref), cancelButton(t),
 		))
 	}
 	if len(tasks) == 0 {
@@ -511,6 +511,12 @@ func (s *Server) tasksPage(selectedID string) string {
 		card, js := s.inlineTaskSection(selectedID, nil, "", "/tasks", false, false, 0)
 		body.WriteString(card)
 		script = js
+	}
+	body.WriteString(s.waitingCard())
+	if selectedID != "" {
+		if t, ok := s.findTask(selectedID); ok {
+			body.WriteString(cancelBanner(*t))
+		}
 	}
 	body.WriteString(s.backgroundTasksSummaryCard("Background tasks", 50, false))
 	active := len(s.activeTasks())
@@ -812,3 +818,23 @@ const taskBoxPollerJS = `
       .finally(function(){ busy = false; });
   }, 1000);
 })();`
+
+// cancelButton returns a Cancel form for a running task, or "" when it cannot be cancelled.
+func cancelButton(t fw.Task) string {
+	if t.Status != fw.TaskRunning {
+		return ""
+	}
+	return fmt.Sprintf(" <form method=post action=/tasks/cancel style='display:inline;margin:0'>"+
+		"<input type=hidden name=id value='%s'><button class='btn danger' type=submit title='Queued hosts will not run; hosts already running finish.'>Cancel</button></form>",
+		attrEsc(t.ID))
+}
+
+// cancelBanner explains how cancellation works for a task selected on the Tasks page.
+func cancelBanner(t fw.Task) string {
+	if t.Status != fw.TaskRunning {
+		return ""
+	}
+	return "<section class=card><div class=body><p class=muted style='margin:0'>" +
+		cancelButton(t) + " Cancelling stops queued hosts from starting. Hosts already running finish, " +
+		"so an apply that is in progress can be partly applied.</p></div></section>"
+}

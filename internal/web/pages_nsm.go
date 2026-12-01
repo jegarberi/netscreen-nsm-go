@@ -105,6 +105,28 @@ func (s *Server) pairedNSMDevices() []pairedNSMRow {
 	return out
 }
 
+// firewallSerial returns the serial number of a manually loaded firewall from its
+// stored config snapshot, or "" if none has been read yet.
+func (s *Server) firewallSerial(host string) string {
+	if s == nil || s.db == nil {
+		return ""
+	}
+	if snap := s.db.LatestSnapshot(host); snap != nil && snap.Data != nil {
+		return devField(snap.Data.System, "Serial Number")
+	}
+	return ""
+}
+
+// nsmMatchesFirewall reports whether a paired NSM device is the same physical box
+// as a manually loaded firewall. Serial numbers decide when both sides have one;
+// otherwise the device's NSM source IP must equal the firewall's address.
+func nsmMatchesFirewall(host, serial string, d pairedNSMRow) bool {
+	if serial != "" && d.Serial != "" {
+		return serial == d.Serial
+	}
+	return d.IP != "" && d.IP == host
+}
+
 func nsmEventStyle(kind string) string {
 	switch kind {
 	case "hello-verified", "message-3", "tunnel-up", "nsp-msg":
@@ -173,7 +195,22 @@ func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
 	sort.Strings(allHosts)
 
 	var pairedRows strings.Builder
+	// Manually loaded firewalls (CSV / DB), with their serials, for the Firewall column.
+	type fwHost struct{ host, serial string }
+	var fwHosts []fwHost
+	if s.reg != nil {
+		for _, h := range s.reg.Hosts() {
+			fwHosts = append(fwHosts, fwHost{h, s.firewallSerial(h)})
+		}
+	}
 	for _, d := range paired {
+		fwCell := "<span class=muted>not loaded</span>"
+		for _, f := range fwHosts {
+			if nsmMatchesFirewall(f.host, f.serial, d) {
+				fwCell = fmt.Sprintf("<a href='/device?host=%s'>%s</a>", qesc(f.host), esc(f.host))
+				break
+			}
+		}
 		bits := "&mdash;"
 		if d.KeyBits > 0 {
 			bits = fmt.Sprintf("%d-bit RSA", d.KeyBits)
@@ -220,10 +257,10 @@ func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
 		}
 		pairedRows.WriteString(fmt.Sprintf(
 			"<tr><td class=c><input type=checkbox name=id value='%s' data-nsm-dev aria-label='Select %s'></td>"+
-				"<td class=mono>%s</td><td class=mono>%s</td><td class=mono>%s</td><td class=mono>%s</td><td>%s</td><td>%s</td>"+
+				"<td class=mono>%s</td><td class=mono>%s</td><td class=mono>%s</td><td class=mono>%s</td><td>%s</td><td>%s</td><td>%s</td>"+
 				"<td style='white-space:nowrap'><button type=button class='btn danger' data-nsm-del-one='%s'>Delete</button></td></tr>",
 			attrEsc(d.ID), attrEsc(d.ID),
-			esc(d.ID), ipCell, regCell, otp, bits, pairedAt,
+			esc(d.ID), ipCell, regCell, otp, bits, pairedAt, fwCell,
 			attrEsc(d.ID)))
 	}
 	pauseVal := ""
@@ -247,7 +284,7 @@ func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
 			"<table><thead><tr>" +
 			"<th class=c><input type=checkbox id=nsm-sel-master aria-label='Select all NSM devices'></th>" +
 			"<th>Device ID (21 bytes)</th><th>IP (click to filter)</th><th>Domain/Dev &middot; Serial &middot; OS</th>" +
-			"<th>OTP</th><th>Device Key</th><th>Paired</th><th></th></tr></thead><tbody>" +
+			"<th>OTP</th><th>Device Key</th><th>Paired</th><th>Firewall (loaded)</th><th></th></tr></thead><tbody>" +
 			pairedRows.String() + "</tbody></table></form>" +
 			"<form id=nsm-del-one-form method=post action=/nsm/devices/delete class=hidden>" + hiddenFilters +
 			"<input type=hidden name=id id=nsm-del-one-id value=''></form>"

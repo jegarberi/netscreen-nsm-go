@@ -41,6 +41,17 @@ CREATE INDEX IF NOT EXISTS backups_host ON backups(host, taken_at);
 CREATE TABLE IF NOT EXISTS nsm_device_keys (
     device_id TEXT PRIMARY KEY, ip TEXT NOT NULL, otp TEXT,
     device_pub_hex TEXT NOT NULL, paired_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS nsm_metrics (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, ip TEXT NOT NULL,
+    kind TEXT NOT NULL, subject TEXT, severity TEXT, summary TEXT);
+CREATE INDEX IF NOT EXISTS nsm_metrics_ip_ts ON nsm_metrics(ip, ts);
+CREATE INDEX IF NOT EXISTS nsm_metrics_ts ON nsm_metrics(ts);
+CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY, created REAL NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS tasks_created ON tasks(created);
+CREATE TABLE IF NOT EXISTS retry_watches (
+    id TEXT PRIMARY KEY, label TEXT NOT NULL, kind TEXT NOT NULL, spec TEXT NOT NULL,
+    hosts TEXT NOT NULL, since REAL NOT NULL, last_check REAL);
 `
 
 // DB is the SQLite record of devices, actions and snapshots. The device's SSH
@@ -50,9 +61,10 @@ CREATE TABLE IF NOT EXISTS nsm_device_keys (
 // DB ever leaves the host, encrypt the column (e.g. age/NaCl secretbox with a key
 // outside the DB) instead.
 type DB struct {
-	mu   sync.Mutex
-	db   *sql.DB
-	logf func(string, ...any)
+	mu        sync.Mutex
+	db        *sql.DB
+	logf      func(string, ...any)
+	lastPrune time.Time
 }
 
 // backupRetention caps how many backups are kept per host (newest wins).
@@ -572,4 +584,177 @@ func (d *DB) DeleteNSMDeviceKey(deviceID string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.exec(`DELETE FROM nsm_device_keys WHERE LOWER(device_id)=LOWER(?)`, strings.TrimSpace(deviceID))
+}
+
+// NSMMetricRetention is how long NSM metrics (alerts, drops, interface stats) are kept.
+const NSMMetricRetention = 30 * 24 * time.Hour
+
+// NSMMetric is one stored NSM device metric.
+type NSMMetric struct {
+	Time     time.Time
+	IP       string
+	Kind     string
+	Subject  string
+	Severity string
+	Summary  string
+}
+
+// SaveNSMMetric stores one metric. Rows older than NSMMetricRetention are pruned
+// at most once an hour.
+func (d *DB) SaveNSMMetric(m NSMMetric) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(m.Summary) > 1000 {
+		m.Summary = m.Summary[:1000]
+	}
+	ts := float64(m.Time.UnixNano()) / 1e9
+	if m.Time.IsZero() {
+		ts = now()
+	}
+	d.exec(`INSERT INTO nsm_metrics (ts,ip,kind,subject,severity,summary) VALUES (?,?,?,?,?,?)`,
+		ts, m.IP, m.Kind, m.Subject, m.Severity, m.Summary)
+	if time.Since(d.lastPrune) > time.Hour {
+		d.lastPrune = time.Now()
+		cutoff := float64(time.Now().Add(-NSMMetricRetention).UnixNano()) / 1e9
+		d.exec(`DELETE FROM nsm_metrics WHERE ts < ?`, cutoff)
+	}
+}
+
+// NSMMetrics returns the newest metrics, optionally limited to some device IPs
+// (ips nil = all devices) and one kind ("" = all kinds), up to limit rows.
+func (d *DB) NSMMetrics(ips []string, kind string, limit int) []NSMMetric {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	q := `SELECT ts,ip,kind,COALESCE(subject,''),COALESCE(severity,''),COALESCE(summary,'')
+		FROM nsm_metrics WHERE ts >= ?`
+	args := []any{float64(time.Now().Add(-NSMMetricRetention).UnixNano()) / 1e9}
+	if ips != nil {
+		if len(ips) == 0 {
+			return nil
+		}
+		q += " AND ip IN (" + strings.TrimSuffix(strings.Repeat("?,", len(ips)), ",") + ")"
+		for _, ip := range ips {
+			args = append(args, ip)
+		}
+	}
+	if kind != "" {
+		q += " AND kind = ?"
+		args = append(args, kind)
+	}
+	q += " ORDER BY ts DESC, id DESC LIMIT ?"
+	args = append(args, limit)
+	rows, err := d.db.Query(q, args...)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []NSMMetric
+	for rows.Next() {
+		var ts float64
+		var m NSMMetric
+		if rows.Scan(&ts, &m.IP, &m.Kind, &m.Subject, &m.Severity, &m.Summary) == nil {
+			m.Time = time.Unix(0, int64(ts*1e9))
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// maxStoredTasks caps how many finished tasks are kept on disk (newest win).
+const maxStoredTasks = 100
+
+// SaveTask upserts one task snapshot and prunes finished tasks beyond maxStoredTasks.
+func (d *DB) SaveTask(t Task) {
+	data, err := json.Marshal(t)
+	if err != nil {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.exec(`INSERT INTO tasks (id,created,status,data) VALUES (?,?,?,?)
+		ON CONFLICT(id) DO UPDATE SET status=excluded.status, data=excluded.data`,
+		t.ID, float64(t.CreatedAt), t.Status, string(data))
+	d.exec(`DELETE FROM tasks WHERE status != 'running' AND id NOT IN
+		(SELECT id FROM tasks WHERE status != 'running' ORDER BY created DESC LIMIT ?)`, maxStoredTasks)
+}
+
+// LoadTasks returns every stored task, newest first.
+func (d *DB) LoadTasks() []Task {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	rows, err := d.db.Query(`SELECT data FROM tasks ORDER BY created DESC`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []Task
+	for rows.Next() {
+		var raw string
+		var t Task
+		if rows.Scan(&raw) == nil && json.Unmarshal([]byte(raw), &t) == nil {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// StoredWatch is a persisted deferred launch waiting on unreachable hosts.
+type StoredWatch struct {
+	ID        string
+	Label     string
+	Kind      string
+	Spec      []byte
+	Hosts     []string
+	Since     time.Time
+	LastCheck time.Time
+}
+
+// SaveRetryWatch upserts one waiting launch.
+func (d *DB) SaveRetryWatch(w StoredWatch) {
+	hosts, _ := json.Marshal(w.Hosts)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var last any
+	if !w.LastCheck.IsZero() {
+		last = float64(w.LastCheck.UnixNano()) / 1e9
+	}
+	d.exec(`INSERT INTO retry_watches (id,label,kind,spec,hosts,since,last_check) VALUES (?,?,?,?,?,?,?)
+		ON CONFLICT(id) DO UPDATE SET hosts=excluded.hosts, last_check=excluded.last_check`,
+		w.ID, w.Label, w.Kind, string(w.Spec), string(hosts), float64(w.Since.UnixNano())/1e9, last)
+}
+
+// DeleteRetryWatch removes a waiting launch once it has run or been canceled.
+func (d *DB) DeleteRetryWatch(id string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.exec(`DELETE FROM retry_watches WHERE id=?`, id)
+}
+
+// LoadRetryWatches returns every persisted waiting launch, oldest first.
+func (d *DB) LoadRetryWatches() []StoredWatch {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	rows, err := d.db.Query(`SELECT id,label,kind,spec,hosts,since,last_check FROM retry_watches ORDER BY since ASC`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []StoredWatch
+	for rows.Next() {
+		var w StoredWatch
+		var spec, hosts string
+		var since float64
+		var last sql.NullFloat64
+		if rows.Scan(&w.ID, &w.Label, &w.Kind, &spec, &hosts, &since, &last) != nil {
+			continue
+		}
+		w.Spec = []byte(spec)
+		_ = json.Unmarshal([]byte(hosts), &w.Hosts)
+		w.Since = time.Unix(0, int64(since*1e9))
+		if last.Valid {
+			w.LastCheck = time.Unix(0, int64(last.Float64*1e9))
+		}
+		out = append(out, w)
+	}
+	return out
 }
