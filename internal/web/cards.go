@@ -25,20 +25,29 @@ func (s *Server) firewallsCard(loadJobID string) string {
 	}
 	var rows strings.Builder
 	any := false
+	paired := s.pairedNSMDevices()
 	s.reg.Each(func(host string, e *fw.Entry) {
 		any = true
 		detail := e.Error
 		if detail == "" {
 			detail = strings.TrimSpace(e.Product + " " + e.Version)
 		}
+		nsmCell := "<span class=muted>not paired</span>"
+		serial := s.firewallSerial(host)
+		for _, d := range paired {
+			if nsmMatchesFirewall(host, serial, d) {
+				nsmCell = fmt.Sprintf("<a href='/nsm?host=%s'>paired</a>", qesc(d.IP))
+				break
+			}
+		}
 		rows.WriteString(fmt.Sprintf(
-			"<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td>"+
+			"<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td>"+
 				"<td><form method=post action=/firewalls/remove style='margin:0'>"+
 				"<input type=hidden name=host value='%s'><button class=btn type=submit>Remove</button></form></td></tr>",
-			esc(host), esc(e.User), esc(e.Status), esc(detail), esc(s.mon.Label(host)), attrEsc(host)))
+			esc(host), esc(e.User), esc(e.Status), esc(detail), esc(s.mon.Label(host)), nsmCell, attrEsc(host)))
 	})
 	if !any {
-		rows.WriteString("<tr><td colspan=6 class=muted>No firewalls loaded.</td></tr>")
+		rows.WriteString("<tr><td colspan=7 class=muted>No firewalls loaded.</td></tr>")
 	}
 	return "<section class=card><header><h2>Firewalls (CSV)</h2></header><div class=body>" +
 		"<p class=muted>One firewall per line: <code>ip_or_hostname,user,password</code>. " +
@@ -52,7 +61,7 @@ func (s *Server) firewallsCard(loadJobID string) string {
 		"var f=e.target.files[0];if(!f)return;var r=new FileReader();" +
 		"r.onload=function(){document.getElementById('csvtext').value=r.result};r.readAsText(f);});</script>" +
 		progress + notes.String() +
-		"<table><thead><tr><th>Address</th><th>User</th><th>Status</th><th>Detail</th><th>Reachable</th><th></th></tr></thead>" +
+		"<table><thead><tr><th>Address</th><th>User</th><th>Status</th><th>Detail</th><th>Reachable</th><th>NSM</th><th></th></tr></thead>" +
 		"<tbody id=firewalls-tbody>" + rows.String() + "</tbody></table></div></section>"
 }
 
@@ -96,7 +105,7 @@ func (s *Server) opsCard() string {
 		"<form id=opsform method=post action=/ops/preview>" +
 		"<div class=row>" + cb + "</div>" +
 		"<div class=row style='margin-top:10px'><label>Action <select name=action>" + opts.String() + "</select></label>" +
-		"<label><input type=checkbox name=save> save config after changes</label></div>" +
+		"<label><input type=checkbox name=save> save config after changes</label>" + retryCheckbox + "</div>" +
 		"<div class=row style='margin-top:10px;flex-wrap:wrap;gap:8px'>" +
 		"<input name=zone placeholder='zone (Trust)' aria-label=zone>" +
 		"<input name=name placeholder='object name' aria-label=name>" +
@@ -171,7 +180,7 @@ func (s *Server) alignCard() string {
 		"<p class=muted>Rules that exist on two or more selected firewalls get the same ID on each. " +
 		"Rules that use addresses local to a firewall (its interface IPs and subnets) are not aligned.</p>" +
 		"<form id=alignform method=post action=/ids/align><div class=row>" + cb + "</div>" +
-		"<div class=row style='margin-top:10px'><button class='btn primary' type=submit>Preview alignment</button></div>" +
+		"<div class=row style='margin-top:10px'><button class='btn primary' type=submit>Preview alignment</button>" + retryCheckbox + "</div>" +
 		"</form></div></section>"
 }
 
@@ -186,6 +195,6 @@ func (s *Server) scriptCard() string {
 		"<code>delete $NAME</code> &middot; <code>run &lt;command&gt;</code> (use <code>${NAME}</code>) &middot; <code>echo &lt;text&gt;</code></p>" +
 		"<form id=scriptform method=post action=/script/preview><div class=row>" + cb + "</div>" +
 		"<textarea name=script rows=6 style='width:100%;margin-top:10px' placeholder='" + example + "'></textarea>" +
-		"<div class=row style='margin-top:10px'><button class='btn primary' type=submit>Run script and preview</button></div>" +
+		"<div class=row style='margin-top:10px'><button class='btn primary' type=submit>Run script and preview</button>" + retryCheckbox + "</div>" +
 		"</form></div></section>"
 }

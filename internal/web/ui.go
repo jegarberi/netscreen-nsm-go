@@ -22,6 +22,7 @@ var nav = []struct{ Key, Href, Label string }{
 	{"jobs", "/jobs", "Scheduled"},
 	{"tasks", "/tasks", "Tasks"},
 	{"nsm", "/nsm", "NSM"},
+	{"metrics", "/metrics", "Metrics"},
 	{"help", "/help", "CLI help"},
 	{"examples", "/examples", "Examples"},
 }

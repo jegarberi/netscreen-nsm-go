@@ -574,6 +574,7 @@ func ServeCSPWithConfig(conn net.Conn, cfg ServeConfig) {
 				summary := dec.Summary()
 				logf("    %s NthConn NSP %s", ip, summary)
 				Events.AddDecoded(ip, "nsp-msg", summary, dec.Details(payload))
+				recordInterfaceMetrics(ip, dec)
 				var replies [][]byte
 				if cfg.OnNSP != nil {
 					if reply := cfg.OnNSP(ip, devID, m); len(reply) > 0 {
@@ -609,6 +610,7 @@ func ServeCSPWithConfig(conn net.Conn, cfg ServeConfig) {
 					summary := dl.Summary()
 					logf("    %s NthConn LOG (tag=0x%02x): %s", ip, tag, summary)
 					Events.AddDecoded(ip, "nth-log", summary, dl.Details())
+					recordLogMetric(ip, dl)
 				}
 			} else {
 				logf("    %s NthConn log/TF tag=0x%02x len=%d (decode: %v) head=%x", ip, tag, len(payload), err, payload[:min(len(payload), 48)])

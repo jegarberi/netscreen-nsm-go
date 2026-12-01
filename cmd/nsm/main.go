@@ -56,7 +56,12 @@ func main() {
 	sched := fw.NewScheduler(reg, db, logf)
 	sched.Start()
 
+	nsp.MetricSink = func(m nsp.Metric) {
+		db.SaveNSMMetric(fw.NSMMetric{Time: m.Time, IP: m.IP, Kind: m.Kind,
+			Subject: m.Subject, Severity: m.Severity, Summary: m.Summary})
+	}
 	srv := web.New(reg, db, ops, mon, sched)
+	srv.Retrier().Start()
 	httpSrv := &http.Server{
 		Addr:              *addr,
 		Handler:           srv.Handler(),
