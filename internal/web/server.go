@@ -195,7 +195,7 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 		if host == "" && len(hosts) > 0 {
 			host = hosts[0]
 		}
-		send(w, 200, s.findPage(host, q.Get("src"), q.Get("dst"), q.Get("port"), hosts))
+		send(w, 200, s.findPage(host, q.Get("src"), q.Get("dst"), q.Get("port"), strings.TrimSpace(q.Get("task")), hosts))
 	case path == "/device":
 		send(w, 200, s.devicePage(q.Get("host"), hosts, "", strings.TrimSpace(q.Get("task"))))
 	case path == "/nsm":
@@ -306,8 +306,11 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 	case "/device/refresh":
 		host := strings.TrimSpace(r.FormValue("host"))
 		retURL, kind := "/device?host="+qesc(host), "device_refresh"
-		if r.FormValue("from") == "nsm" {
+		switch r.FormValue("from") {
+		case "nsm":
 			retURL, kind = "/nsm", "nsm_snapshot"
+		case "find":
+			retURL = findURL(host, r.FormValue("src"), r.FormValue("dst"), r.FormValue("port"))
 		}
 		task, err := s.ops.StartRefreshDevice(s.tasks, s.mon, host, kind, retURL)
 		if err != nil {

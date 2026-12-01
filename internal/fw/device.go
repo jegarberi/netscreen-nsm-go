@@ -121,23 +121,3 @@ func (o *Ops) ReadView(host string) (*DeviceData, error) {
 	d.Policies, _ = fw.Policies()
 	return d, nil
 }
-
-// ReadFind reads policies, services and addresses for the Find page.
-func (o *Ops) ReadFind(host string) ([]screenos.Policy, []screenos.Service, []screenos.Address, error) {
-	e := o.reg.Get(host)
-	if e == nil {
-		return nil, nil, nil, verr("not loaded: %s", host)
-	}
-	fw, err := screenos.Open(host, e.User, e.Password, 22)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	defer fw.Close()
-	pols, err := fw.Policies()
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	svcs, _ := fw.Services()
-	addrs, _ := fw.Addresses()
-	return pols, svcs, addrs, nil
-}

@@ -170,7 +170,8 @@ Select two or more firewalls: rules that exist on several of them are given the
 ### Find
 `/find` — search a device's policies by **source**, **destination**, and
 **port**, matching real addresses (including `Any` and CIDR containment), not
-just literal names.
+just literal names. It searches the **last stored config** (its time is shown);
+**Fetch live config** updates it in the background.
 
 ### Device / View / History
 - **Device** `/device?host=…` — full parsed detail for one firewall.
