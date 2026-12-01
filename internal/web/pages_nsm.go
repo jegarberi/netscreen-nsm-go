@@ -1,12 +1,16 @@
 package web
 
 import (
+	"context"
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"juniper/internal/nsp"
@@ -106,12 +110,12 @@ func (s *Server) pairedNSMDevices() []pairedNSMRow {
 }
 
 // firewallSerial returns the serial number of a manually loaded firewall from its
-// stored config snapshot, or "" if none has been read yet.
+// last successful config snapshot, or "" if none has been read yet.
 func (s *Server) firewallSerial(host string) string {
 	if s == nil || s.db == nil {
 		return ""
 	}
-	if snap := s.db.LatestSnapshot(host); snap != nil && snap.Data != nil {
+	if snap := s.db.LatestSnapshotData(host); snap != nil && snap.Data != nil {
 		return devField(snap.Data.System, "Serial Number")
 	}
 	return ""
@@ -119,12 +123,124 @@ func (s *Server) firewallSerial(host string) string {
 
 // nsmMatchesFirewall reports whether a paired NSM device is the same physical box
 // as a manually loaded firewall. Serial numbers decide when both sides have one;
-// otherwise the device's NSM source IP must equal the firewall's address.
-func nsmMatchesFirewall(host, serial string, d pairedNSMRow) bool {
+// otherwise the device's NSM source IP must be one of the firewall's addresses
+// (firewalls may be loaded by hostname, NSM only sees IPs). May do a DNS lookup,
+// so don't call it while holding a lock.
+func (s *Server) nsmMatchesFirewall(host, serial string, d pairedNSMRow) bool {
 	if serial != "" && d.Serial != "" {
 		return serial == d.Serial
 	}
-	return d.IP != "" && d.IP == host
+	return d.IP != "" && host != "" && (d.IP == host || slices.Contains(s.firewallIPs(host), d.IP))
+}
+
+// nsmLinks maps each loaded firewall that matches a paired NSM device to that
+// device's IP. May do DNS lookups.
+func (s *Server) nsmLinks(paired []pairedNSMRow) map[string]string {
+	out := make(map[string]string)
+	if s.reg == nil {
+		return out
+	}
+	for _, host := range s.reg.Hosts() {
+		serial := s.firewallSerial(host)
+		for _, d := range paired {
+			if s.nsmMatchesFirewall(host, serial, d) {
+				out[host] = d.IP
+				break
+			}
+		}
+	}
+	return out
+}
+
+// nsmSnapshotForm is the NSM cell of an unlinked firewall: a snapshot reads its
+// serial number, which links it to the NSM device reporting the same one.
+func nsmSnapshotForm(host string) string {
+	return fmt.Sprintf("<form method=post action=/device/refresh class=row style='margin:0'>"+
+		"<span class=muted>not paired</span><input type=hidden name=from value=nsm>"+
+		"<input type=hidden name=host value='%s'><button class=btn type=submit>Snapshot to link</button></form>", attrEsc(host))
+}
+
+// lookupHost is swapped out in tests.
+var lookupHost = net.DefaultResolver.LookupHost
+
+// firewallIPs returns the IPs of a loaded firewall. A hostname is resolved once and
+// kept in the database until refreshed by hand; one that has never resolved is
+// retried after a minute.
+func (s *Server) firewallIPs(host string) []string {
+	if net.ParseIP(host) != nil {
+		return []string{host}
+	}
+	// Only loaded firewalls: host can come straight from a query string.
+	if s.db == nil || s.reg == nil || s.reg.Get(host) == nil {
+		return nil
+	}
+	h := s.db.HostIPs(host)
+	if h == nil || (len(h.IPs) == 0 && time.Now().Unix()-int64(h.CheckedAt) >= 60) {
+		return s.resolveHost(host)
+	}
+	return h.IPs
+}
+
+// resolveHost looks host up in DNS and stores the outcome.
+func (s *Server) resolveHost(host string) []string {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	ips, err := lookupHost(ctx, host)
+	errMsg := ""
+	if err != nil {
+		ips, errMsg = nil, err.Error()
+	}
+	s.db.SaveHostIPs(host, ips, errMsg)
+	return ips
+}
+
+// loadedHostnames returns the firewalls loaded by hostname rather than IP.
+func (s *Server) loadedHostnames() []string {
+	if s.reg == nil {
+		return nil
+	}
+	return slices.DeleteFunc(s.reg.Hosts(), func(h string) bool { return net.ParseIP(h) != nil })
+}
+
+// handleNSMRefreshDNS re-resolves every firewall loaded by hostname.
+func (s *Server) handleNSMRefreshDNS(w http.ResponseWriter, r *http.Request) {
+	if s.db != nil {
+		var wg sync.WaitGroup
+		for _, h := range s.loadedHostnames() {
+			wg.Go(func() { s.resolveHost(h) })
+		}
+		wg.Wait()
+	}
+	http.Redirect(w, r, "/nsm", http.StatusSeeOther)
+}
+
+// hostIPsCard shows the stored DNS results of firewalls loaded by hostname.
+func (s *Server) hostIPsCard() string {
+	hosts := s.loadedHostnames()
+	if s.db == nil || len(hosts) == 0 {
+		return ""
+	}
+	var rows strings.Builder
+	for _, host := range hosts {
+		ips, at, status := "&mdash;", "&mdash;", "<span class=muted>not looked up yet</span>"
+		if h := s.db.HostIPs(host); h != nil {
+			if len(h.IPs) > 0 {
+				ips = esc(strings.Join(h.IPs, ", "))
+				at = time.Unix(int64(h.ResolvedAt), 0).Format("2006-01-02 15:04:05")
+			}
+			status = "ok"
+			if h.Error != "" {
+				status = "<span style='color:var(--bad)'>" + esc(h.Error) + "</span> <span class=muted>(" +
+					time.Unix(int64(h.CheckedAt), 0).Format("2006-01-02 15:04:05") + ")</span>"
+			}
+		}
+		rows.WriteString(fmt.Sprintf("<tr><td>%s</td><td class=mono>%s</td><td>%s</td><td>%s</td></tr>", esc(host), ips, at, status))
+	}
+	return "<section class=card><header><h2>Firewall hostnames (DNS)</h2>" +
+		"<form method=post action=/nsm/dns/refresh style='margin:0'><button class=btn type=submit>Refresh DNS</button></form></header>" +
+		"<p class=muted>NSM only sees IPs, so hostnames are matched by these stored addresses. A failed refresh keeps the previous ones.</p>" +
+		"<table><thead><tr><th>Hostname</th><th>IPs</th><th>Resolved</th><th>Last lookup</th></tr></thead><tbody>" +
+		rows.String() + "</tbody></table></section>"
 }
 
 func nsmEventStyle(kind string) string {
@@ -167,7 +283,7 @@ func nsmURL(host, kind, q string, pause bool) string {
 // nsmPage shows paired NSM devices and live decoded device-protocol activity
 // recorded by the NSP/CSP listener, filterable by host, event category, and query.
 // pauseParam is "" (use browser saved preference, default live), "1" (paused), or "0" (live).
-func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
+func (s *Server) nsmPage(host, kind, q, pauseParam, taskID string) string {
 	host = strings.TrimSpace(host)
 	kind = strings.TrimSpace(kind)
 	q = strings.TrimSpace(q)
@@ -206,7 +322,7 @@ func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
 	for _, d := range paired {
 		fwCell := "<span class=muted>not loaded</span>"
 		for _, f := range fwHosts {
-			if nsmMatchesFirewall(f.host, f.serial, d) {
+			if s.nsmMatchesFirewall(f.host, f.serial, d) {
 				fwCell = fmt.Sprintf("<a href='/device?host=%s'>%s</a>", qesc(f.host), esc(f.host))
 				break
 			}
@@ -289,6 +405,29 @@ func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
 			"<form id=nsm-del-one-form method=post action=/nsm/devices/delete class=hidden>" + hiddenFilters +
 			"<input type=hidden name=id id=nsm-del-one-id value=''></form>"
 	}
+	// Firewalls not linked to any paired device: a snapshot reads the serial to link by.
+	if len(paired) > 0 {
+		links := s.nsmLinks(paired)
+		var opts strings.Builder
+		for _, f := range fwHosts {
+			if _, ok := links[f.host]; ok {
+				continue
+			}
+			note := ""
+			if f.serial != "" {
+				note = " (serial " + f.serial + ")"
+			}
+			opts.WriteString(fmt.Sprintf("<option value='%s'>%s</option>", attrEsc(f.host), esc(f.host+note)))
+		}
+		if opts.Len() > 0 {
+			pairedTable += "<form method=post action=/device/refresh class=row style='margin-top:8px'>" +
+				"<input type=hidden name=from value=nsm>" +
+				"<label>Unlinked firewall <select id=nsm-link-host name=host>" + opts.String() + "</select></label>" +
+				"<button class=btn type=submit>Snapshot to link</button>" +
+				"<span class=muted>Reads the serial number over SSH to match it to a paired device.</span></form>"
+		}
+	}
+	taskCard, taskJS := s.inlineTaskSection(taskID, []string{"nsm_snapshot"}, "", "/nsm", false, true, 2*time.Minute)
 	pairedCard := fmt.Sprintf("<section class=card><header><h2>Paired NSM devices</h2><span class=muted>min AES-%d</span></header>%s</section>",
 		nsp.DefaultSymKeyBits, pairedTable)
 
@@ -415,7 +554,8 @@ func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
   function isInspecting() {
     if (search && document.activeElement === search) return true;
     if (hasSelectedDevices()) return true;
-    return document.querySelector('details[open]') !== null;
+    if (document.activeElement && document.activeElement.id === 'nsm-link-host') return true;
+    return Array.prototype.some.call(document.querySelectorAll('details[open]'), function(d){ return !d.closest('#task-card'); });
   }
   function syncURL() {
     var u = new URL(location.href);
@@ -533,5 +673,5 @@ func (s *Server) nsmPage(host, kind, q, pauseParam string) string {
 })();`
 
 	meta := fmt.Sprintf("%d paired &middot; %s &middot; %s", len(paired), countLabel, time.Now().Format("15:04:05"))
-	return s.shell("NSM events", pairedCard+activityCard, "nsm", nsmScript, meta)
+	return s.shell("NSM events", pairedCard+taskCard+s.hostIPsCard()+activityCard, "nsm", nsmScript+"\n"+taskJS, meta)
 }

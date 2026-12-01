@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS nsm_metrics (
     kind TEXT NOT NULL, subject TEXT, severity TEXT, summary TEXT);
 CREATE INDEX IF NOT EXISTS nsm_metrics_ip_ts ON nsm_metrics(ip, ts);
 CREATE INDEX IF NOT EXISTS nsm_metrics_ts ON nsm_metrics(ts);
+CREATE TABLE IF NOT EXISTS host_ips (
+    host TEXT PRIMARY KEY, ips TEXT NOT NULL DEFAULT '', resolved_at REAL NOT NULL DEFAULT 0,
+    checked_at REAL NOT NULL, error TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS tasks (
     id TEXT PRIMARY KEY, created REAL NOT NULL, status TEXT NOT NULL, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS tasks_created ON tasks(created);
@@ -235,9 +238,19 @@ func (d *DB) SaveSnapshot(host string, ping, ssh, telnet *bool, ok bool, errMsg 
 
 // LatestSnapshot returns the most recent poll of a device, or nil.
 func (d *DB) LatestSnapshot(host string) *Snapshot {
+	return d.snapshot(`SELECT polled_at,ping,ssh,telnet,ok,error,data FROM snapshots WHERE host=? ORDER BY polled_at DESC LIMIT 1`, host)
+}
+
+// LatestSnapshotData returns the most recent poll that actually read the device,
+// skipping failed polls, or nil.
+func (d *DB) LatestSnapshotData(host string) *Snapshot {
+	return d.snapshot(`SELECT polled_at,ping,ssh,telnet,ok,error,data FROM snapshots WHERE host=? AND data IS NOT NULL ORDER BY polled_at DESC LIMIT 1`, host)
+}
+
+func (d *DB) snapshot(query, host string) *Snapshot {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	row := d.db.QueryRow(`SELECT polled_at,ping,ssh,telnet,ok,error,data FROM snapshots WHERE host=? ORDER BY polled_at DESC LIMIT 1`, host)
+	row := d.db.QueryRow(query, host)
 	var s Snapshot
 	s.Host = host
 	var ping, ssh, telnet sql.NullInt64
@@ -532,6 +545,48 @@ func (d *DB) Histories(host string, limit int) []History {
 		out = append(out, h)
 	}
 	return out
+}
+
+// HostIPs is the stored DNS result for a firewall loaded by hostname. A failed
+// lookup sets Error and CheckedAt but keeps the last good IPs.
+type HostIPs struct {
+	IPs        []string
+	ResolvedAt float64 // last successful lookup, 0 = never
+	CheckedAt  float64 // last attempt
+	Error      string  // last attempt's error, "" = ok
+}
+
+// SaveHostIPs records a DNS lookup of host.
+func (d *DB) SaveHostIPs(host string, ips []string, errMsg string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if errMsg != "" {
+		d.exec(`INSERT INTO host_ips (host,checked_at,error) VALUES (?,?,?)
+			ON CONFLICT(host) DO UPDATE SET checked_at=excluded.checked_at, error=excluded.error`,
+			host, now(), errMsg)
+		return
+	}
+	ts := now()
+	d.exec(`INSERT INTO host_ips (host,ips,resolved_at,checked_at) VALUES (?,?,?,?)
+		ON CONFLICT(host) DO UPDATE SET ips=excluded.ips, resolved_at=excluded.resolved_at,
+		checked_at=excluded.checked_at, error=''`,
+		host, strings.Join(ips, ","), ts, ts)
+}
+
+// HostIPs returns the stored DNS result for host, or nil if it was never looked up.
+func (d *DB) HostIPs(host string) *HostIPs {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var h HostIPs
+	var ips string
+	if d.db.QueryRow(`SELECT ips,resolved_at,checked_at,error FROM host_ips WHERE host=?`, host).
+		Scan(&ips, &h.ResolvedAt, &h.CheckedAt, &h.Error) != nil {
+		return nil
+	}
+	if ips != "" {
+		h.IPs = strings.Split(ips, ",")
+	}
+	return &h
 }
 
 // NSMDeviceKey is a paired ScreenOS device's NSM/CryptoMTM public key record,

@@ -38,6 +38,8 @@ type firewallTableRow struct {
 	Status    string `json:"status"`
 	Detail    string `json:"detail"`
 	Reachable string `json:"reachable"`
+	NSMLinked bool   `json:"nsm_linked"`
+	NSMIP     string `json:"nsm_ip"`
 }
 
 type deviceTableRow struct {
@@ -146,7 +148,9 @@ func (s *Server) handleFirewallsLoadStatus(w http.ResponseWriter, r *http.Reques
 
 	if includeTables {
 		fws := make([]firewallTableRow, 0, resp.LoadedCount)
+		nsmIP := s.nsmLinks(s.pairedNSMDevices()) // before Each: may hit DNS
 		s.reg.Each(func(host string, e *fw.Entry) {
+			ip, linked := nsmIP[host]
 			detail := e.Error
 			if detail == "" {
 				detail = strings.TrimSpace(e.Product + " " + e.Version)
@@ -161,6 +165,8 @@ func (s *Server) handleFirewallsLoadStatus(w http.ResponseWriter, r *http.Reques
 				Status:    e.Status,
 				Detail:    detail,
 				Reachable: reach,
+				NSMLinked: linked,
+				NSMIP:     ip,
 			})
 		})
 		resp.Firewalls = fws
@@ -532,12 +538,15 @@ const firewallsLoadPollerJS = `
     var fwTbody = document.getElementById('firewalls-tbody');
     if (fwTbody && Array.isArray(d.firewalls)) {
       if (d.firewalls.length === 0) {
-        fwTbody.innerHTML = '<tr><td colspan=6 class=muted>No firewalls loaded.</td></tr>';
+        fwTbody.innerHTML = '<tr><td colspan=7 class=muted>No firewalls loaded.</td></tr>';
       } else {
         var frows = [];
         for (var f = 0; f < d.firewalls.length; f++) {
           var fw = d.firewalls[f];
-          frows.push('<tr><td>' + escH(fw.host) + '</td><td>' + escH(fw.user) + '</td><td>' + escH(fw.status) + '</td><td>' + escH(fw.detail) + '</td><td>' + escH(fw.reachable) + '</td>' +
+          var nsm = fw.nsm_linked
+            ? '<a href="/nsm?host=' + encodeURIComponent(fw.nsm_ip) + '">paired</a>'
+            : '<form method=post action=/device/refresh class=row style="margin:0"><span class=muted>not paired</span><input type=hidden name=from value=nsm><input type=hidden name=host value="' + escH(fw.host) + '"><button class=btn type=submit>Snapshot to link</button></form>';
+          frows.push('<tr><td>' + escH(fw.host) + '</td><td>' + escH(fw.user) + '</td><td>' + escH(fw.status) + '</td><td>' + escH(fw.detail) + '</td><td>' + escH(fw.reachable) + '</td><td>' + nsm + '</td>' +
             '<td><form method=post action=/firewalls/remove style="margin:0"><input type=hidden name=host value="' + escH(fw.host) + '"><button class=btn type=submit>Remove</button></form></td></tr>');
         }
         fwTbody.innerHTML = frows.join('');

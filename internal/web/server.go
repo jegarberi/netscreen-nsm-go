@@ -197,7 +197,7 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 		send(w, 200, s.devicePage(q.Get("host"), hosts, "", strings.TrimSpace(q.Get("task"))))
 	case path == "/nsm":
 		pauseParam := q.Get("pause")
-		send(w, 200, s.nsmPage(q.Get("host"), q.Get("kind"), q.Get("q"), pauseParam))
+		send(w, 200, s.nsmPage(q.Get("host"), q.Get("kind"), q.Get("q"), pauseParam, strings.TrimSpace(q.Get("task"))))
 	case path == "/metrics":
 		send(w, 200, s.metricsPage(q.Get("host"), q.Get("kind")))
 	case path == "/help":
@@ -302,8 +302,11 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/?task="+qesc(task.ID)+"#operations", http.StatusSeeOther)
 	case "/device/refresh":
 		host := strings.TrimSpace(r.FormValue("host"))
-		retURL := "/device?host=" + qesc(host)
-		task, err := s.ops.StartRefreshDevice(s.tasks, s.mon, host, "device_refresh", retURL)
+		retURL, kind := "/device?host="+qesc(host), "device_refresh"
+		if r.FormValue("from") == "nsm" {
+			retURL, kind = "/nsm", "nsm_snapshot"
+		}
+		task, err := s.ops.StartRefreshDevice(s.tasks, s.mon, host, kind, retURL)
 		if err != nil {
 			if wantsJSON(r) {
 				sendJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -451,6 +454,8 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 		s.handleManageClear(w, r)
 	case "/manage/push":
 		s.handleManagePush(w, r)
+	case "/nsm/dns/refresh":
+		s.handleNSMRefreshDNS(w, r)
 	case "/nsm/devices/delete":
 		s.handleNSMDeleteDevices(w, r)
 	default:

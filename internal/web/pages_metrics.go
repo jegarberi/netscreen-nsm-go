@@ -28,7 +28,7 @@ func (s *Server) metricsPage(host, kind string) string {
 	for _, h := range hosts {
 		serial := s.firewallSerial(h)
 		for _, d := range paired {
-			if _, dup := ipToHost[d.IP]; !dup && nsmMatchesFirewall(h, serial, d) {
+			if _, dup := ipToHost[d.IP]; !dup && s.nsmMatchesFirewall(h, serial, d) {
 				ipToHost[d.IP] = h
 			}
 		}
@@ -42,7 +42,7 @@ func (s *Server) metricsPage(host, kind string) string {
 		serial := s.firewallSerial(host)
 		seen := make(map[string]bool)
 		for _, d := range paired {
-			if d.IP != "" && !seen[d.IP] && nsmMatchesFirewall(host, serial, d) {
+			if d.IP != "" && !seen[d.IP] && s.nsmMatchesFirewall(host, serial, d) {
 				seen[d.IP] = true
 				ips = append(ips, d.IP)
 			}
