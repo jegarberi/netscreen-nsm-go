@@ -289,7 +289,7 @@ func renderTaskItemDetail(it fw.TaskItem) string {
 		parts = append(parts, esc(it.Detail))
 	}
 	if it.BackupID != "" {
-		parts = append(parts, fmt.Sprintf("<a href='/jobs/backup?id=%s'>download backup</a>", qesc(it.BackupID)))
+		parts = append(parts, fmt.Sprintf("<a hx-boost=false href='/jobs/backup?id=%s'>download backup</a>", qesc(it.BackupID)))
 	}
 	cell := strings.Join(parts, " &middot; ")
 	if it.Output != "" {
@@ -641,7 +641,7 @@ const topbarTaskPollerJS = `
         '<td style="white-space:nowrap">' + escH(dt) + '</td>' +
         '<td style="white-space:nowrap"><a class=btn href="' + insp + '">Inspect</a> <a class=btn href="' + open + '">Open</a></td></tr>');
     }
-    if (rows.length > 0) sumTb.innerHTML = rows.join('');
+    if (rows.length > 0) page.html(sumTb, rows.join(''));
   }
   function updateImports(tasks){
     if (!impTb || !Array.isArray(tasks)) return;
@@ -663,13 +663,13 @@ const topbarTaskPollerJS = `
         '<td>' + escH(dt) + '</td>' +
         '<td><a class=btn href="' + url + '">View progress</a></td></tr>');
     }
-    if (rows.length > 0) impTb.innerHTML = rows.join('');
+    if (rows.length > 0) page.html(impTb, rows.join(''));
   }
 
-  var timer = setInterval(function(){
+  var timer = page.every(function(){
     if (busy) return;
     busy = true;
-    fetch('/tasks/status?brief=1', {cache:'no-store'})
+    fetch('/tasks/status?brief=1', {cache:'no-store', signal: page.signal()})
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(d){
         if (!d || !d.tasks) return;
@@ -746,10 +746,10 @@ const taskBoxPollerJS = `
   }
 
   var url = '/tasks/status?id=' + encodeURIComponent(taskId) + (includeOps ? '&include=ops' : '');
-  var timer = setInterval(function(){
+  var timer = page.every(function(){
     if (busy) return;
     busy = true;
-    fetch(url, {cache:'no-store'})
+    fetch(url, {cache:'no-store', signal: page.signal()})
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(d){
         if (!d || !d.task) return;
@@ -794,25 +794,25 @@ const taskBoxPollerJS = `
             var parts = [];
             if (it.error) parts.push('<span style="color:var(--bad)">' + escH(it.error) + '</span>');
             else if (it.detail) parts.push(escH(it.detail));
-            if (it.backup_id) parts.push('<a href="/jobs/backup?id=' + encodeURIComponent(it.backup_id) + '">download backup</a>');
+            if (it.backup_id) parts.push('<a hx-boost="false" href="/jobs/backup?id=' + encodeURIComponent(it.backup_id) + '">download backup</a>');
             var cell = parts.join(' &middot; ');
             if (it.output) {
               cell += '<details style="margin-top:4px"><summary class=muted>output</summary><pre>' + escH(it.output) + '</pre></details>';
             }
             rows.push('<tr><td class=mono>' + escH(it.target) + '</td><td>' + itemBadge(it.status) + '</td><td>' + cell + '</td></tr>');
           }
-          tbody.innerHTML = rows.join('');
+          page.html(tbody, rows.join(''));
         }
 
         if (includeOps && typeof d.ops_html === 'string') {
           var opsWrap = document.getElementById('ops-section-wrap');
-          if (opsWrap) opsWrap.innerHTML = d.ops_html;
+          if (opsWrap) page.html(opsWrap, d.ops_html);
         }
 
         if (t.status !== 'running') {
           clearInterval(timer);
           if (reloadOnOK && t.status === 'completed' && !isTyping()) {
-            location.reload();
+            page.refresh();
           }
         }
       })

@@ -156,7 +156,7 @@ func (s *Server) opsSection() string {
 		if r.OK {
 			line := "<b>" + esc(r.Host) + "</b>: ok"
 			if r.Backup != "" {
-				line += " &middot; <a href='/jobs/backup?id=" + r.Backup + "'>download backup</a>"
+				line += " &middot; <a hx-boost=false href='/jobs/backup?id=" + r.Backup + "'>download backup</a>"
 			}
 			out.WriteString("<p>" + line + "</p>")
 			if r.Output != "" && r.Backup == "" {

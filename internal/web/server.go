@@ -58,7 +58,7 @@ const tabJS = `
   function show(k){
     document.querySelectorAll('[data-panel]').forEach(function(p){ p.classList.toggle('hidden', p.dataset.panel !== k); });
     document.querySelectorAll('[data-tab]').forEach(function(b){ b.classList.toggle('on', b.dataset.tab === k); });
-    try { history.replaceState(null, '', location.pathname + location.search + '#' + k); } catch (e) {}
+    try { history.replaceState(history.state, '', location.pathname + location.search + '#' + k); } catch (e) {}
   }
   var k = location.hash.slice(1);
   if (!document.querySelector('[data-panel="' + k + '"]')) k = DEFAULT;
@@ -171,6 +171,8 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/":
 		send(w, 200, s.renderHome(strings.TrimSpace(q.Get("load_job")), strings.TrimSpace(q.Get("task")), true))
+	case path == htmxPath:
+		sendHTMX(w)
 	case path == "/tasks":
 		send(w, 200, s.tasksPage(strings.TrimSpace(q.Get("id"))))
 	case path == "/tasks/status":
@@ -232,6 +234,9 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	path := r.URL.Path
+	// A POST answered with a page (nearly always the home page) must not leave the
+	// POST's URL in the address bar. Redirects push the URL they lead to.
+	w.Header().Set("HX-Push-Url", "/")
 	switch path {
 	case "/firewalls/load":
 		s.handleFirewallsLoad(w, r)
@@ -318,6 +323,7 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 				sendJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return
 			}
+			w.Header().Set("HX-Push-Url", "/device?host="+qesc(host))
 			send(w, 200, s.devicePage(host, s.reg.Hosts(), "fetch failed: "+err.Error(), ""))
 			return
 		}

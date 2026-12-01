@@ -79,7 +79,7 @@ func (s *Server) historyCard() string {
 func (s *Server) devicePageHistory(host string) string {
 	devs := s.db.Devices(true)
 	var picker strings.Builder
-	picker.WriteString("<form method=get action=/history><select name=host onchange='this.form.submit()'>")
+	picker.WriteString("<form method=get action=/history><select name=host onchange='this.form.requestSubmit()'>")
 	picker.WriteString("<option value=''>choose a device</option>")
 	for _, d := range devs {
 		sel := ""

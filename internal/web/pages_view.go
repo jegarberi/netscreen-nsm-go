@@ -180,7 +180,7 @@ func auditSection(host string, pols []screenos.Policy) string {
 // viewPage is the Visualize page (fw_view.page).
 func (s *Server) viewPage(host string, hosts []string) string {
 	var picker strings.Builder
-	picker.WriteString("<form method=get action=/view><select name=host onchange='this.form.submit()'>")
+	picker.WriteString("<form method=get action=/view><select name=host onchange='this.form.requestSubmit()'>")
 	picker.WriteString("<option value=''>choose a firewall</option>")
 	for _, h := range hosts {
 		sel := ""
@@ -256,9 +256,9 @@ const viewScript = `<script>
     var m=p.matrixTransform(svg.getScreenCTM().inverse());
     zoom(e.deltaY>0?1.1:0.9,m.x,m.y); },{passive:false});
   svg.addEventListener('mousedown',function(e){ drag={x:e.clientX,y:e.clientY,vx:vb.x,vy:vb.y}; });
-  window.addEventListener('mouseup',function(){ drag=null; });
+  window.addEventListener('mouseup',function(){ drag=null; }, {signal: page.signal()});
   window.addEventListener('mousemove',function(e){ if(!drag) return;
     var k=vb.width/svg.getBoundingClientRect().width;
-    vb.x=drag.vx-(e.clientX-drag.x)*k; vb.y=drag.vy-(e.clientY-drag.y)*k; });
+    vb.x=drag.vx-(e.clientX-drag.x)*k; vb.y=drag.vy-(e.clientY-drag.y)*k; }, {signal: page.signal()});
 })();
 </script>`

@@ -103,7 +103,7 @@ func (s *Server) jobsListView(errMsg, taskID string) string {
 			"<td>%s</td><td>%s</td><td>%s</td>"+
 			"<td><form method=post action=/jobs/run style='margin:0;display:inline'><input type=hidden name=id value='%d'>"+
 			"<button class=btn type=submit>Run now</button></form> "+
-			"<form method=post action=/jobs/delete style='margin:0;display:inline' onsubmit=\"return confirm('Delete this job?')\">"+
+			"<form method=post action=/jobs/delete style='margin:0;display:inline' hx-confirm='Delete this job?'>"+
 			"<input type=hidden name=id value='%d'><button class=btn type=submit>Delete</button></form></td></tr>",
 			j.ID, esc(j.Name), esc(kind), esc(intervalLabel(j.IntervalMin)), len(j.Hosts),
 			esc(fmtTime(j.LastRun)), esc(fmtTime(j.NextRun)), state, j.ID, j.ID))
@@ -183,7 +183,7 @@ func (s *Server) backupsView(host string, jobID int64) string {
 	backups := s.db.BackupsFor(host, 200)
 	for _, b := range backups {
 		rows.WriteString(fmt.Sprintf("<tr><td>%s</td><td>%d bytes</td>"+
-			"<td><a class=btn href='/jobs/backup?id=%d'>Download</a> "+
+			"<td><a class=btn hx-boost=false href='/jobs/backup?id=%d'>Download</a> "+
 			"<a class=btn href='/jobs/diff?host=%s&backup=%d'>Diff vs running</a> "+
 			"<form method=post action=/jobs/upload style='margin:0;display:inline'>"+
 			"<input type=hidden name=host value='%s'><input type=hidden name=backup value='%d'>"+
@@ -353,7 +353,7 @@ func (s *Server) configCheckPage(host, taskID string) string {
 	inner := fmt.Sprintf("<p><b style='color:#b00'>✗ Differs</b> from the last backup (%s): "+
 		"%d line(s) — %d in the backup only, %d in the running config only.</p>"+
 		"<p><a class=btn href='/jobs/diff?host=%s&backup=%d'>See diff</a> "+
-		"<a class=btn href='/jobs/backup?id=%d'>Download stored backup</a> %s</p>",
+		"<a class=btn hx-boost=false href='/jobs/backup?id=%d'>Download stored backup</a> %s</p>",
 		esc(fmtTime(takenAt)), len(d.BackupOnly)+len(d.RunningOnly), len(d.BackupOnly), len(d.RunningOnly),
 		qesc(host), bid, bid, backupNowForm(host, "Download backup again (new backup)"))
 	return head(inner)

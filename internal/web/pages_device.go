@@ -207,7 +207,7 @@ func statusHTML(host string, reach fw.Reach, snap *fw.Snapshot) string {
 // devicePage is the device overview (fw_device.page).
 func (s *Server) devicePage(host string, hosts []string, banner, taskID string) string {
 	var picker strings.Builder
-	picker.WriteString("<form method=get action=/device class=row style='gap:8px'><select name=host onchange='this.form.submit()'>")
+	picker.WriteString("<form method=get action=/device class=row style='gap:8px'><select name=host onchange='this.form.requestSubmit()'>")
 	picker.WriteString("<option value=''>choose a firewall</option>")
 	for _, h := range hosts {
 		sel := ""

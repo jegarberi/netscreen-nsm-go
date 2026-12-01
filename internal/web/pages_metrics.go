@@ -93,8 +93,8 @@ func (s *Server) metricsPage(host, kind string) string {
 	}
 	filterBar := fmt.Sprintf(
 		"<form method=get action=/metrics class=filters>"+
-			"<label>Firewall <select name=host onchange='this.form.submit()'>%s</select></label>"+
-			"<label>Kind <select name=kind onchange='this.form.submit()'>%s</select></label>"+
+			"<label>Firewall <select name=host onchange='this.form.requestSubmit()'>%s</select></label>"+
+			"<label>Kind <select name=kind onchange='this.form.requestSubmit()'>%s</select></label>"+
 			"<button type=submit class='btn primary'>Filter</button></form>",
 		hostOpts.String(), kindOpts.String())
 

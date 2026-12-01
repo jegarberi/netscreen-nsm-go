@@ -5,11 +5,34 @@ package web
 import (
 	_ "embed"
 	"html"
+	"net/http"
 	"strings"
 )
 
 //go:embed style.css
 var css string
+
+//go:embed app.js
+var appJS string
+
+// htmx 2.0.4, embedded so the UI needs no internet access.
+//
+//go:embed htmx.min.js
+var htmxJS []byte
+
+const htmxPath = "/static/htmx-2.0.4.min.js"
+
+// htmxConfig: no page copies in the browser's storage (they hold device configs
+// and OTPs), show error responses like a normal page load would, no eval.
+const htmxConfig = `{"historyCacheSize":0,"allowEval":false,"responseHandling":[{"code":"204","swap":false},{"code":"...","swap":true}]}`
+
+// sendHTMX serves the embedded htmx; the version is in the path, so it can be
+// cached for good.
+func sendHTMX(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Write(htmxJS)
+}
 
 // nav is the top navigation, matching ui.NAV.
 var nav = []struct{ Key, Href, Label string }{
@@ -45,12 +68,16 @@ func Shell(title, body, active, script, meta string) string {
 	if script != "" {
 		scriptTag = "<script>" + script + "</script>"
 	}
-	return "<!doctype html><html lang=en><meta charset=utf-8>" +
+	return "<!doctype html><html lang=en><head><meta charset=utf-8>" +
 		"<meta name=viewport content='width=device-width,initial-scale=1'>" +
-		"<title>NSM &middot; " + esc(title) + "</title><style>" + css + "</style>" +
+		"<title>NSM &middot; " + esc(title) + "</title><meta name=htmx-config content='" + htmxConfig + "'><style>" + css + "</style>" +
+		"<script>" + appJS + "</script><script src='" + htmxPath + "' defer></script></head>" +
+		// hx-boost swaps links and forms in place; a new request replaces the one in flight.
+		"<body hx-boost=true hx-sync='body:replace' hx-indicator='#loading'><script>page.start()</script>" +
+		"<div id=loading></div><div id=net-error class=hidden role=alert>Server unreachable. The page shown may be out of date.</div>" +
 		"<div class=topbar><div class=brand>NSM<small>firewall manager</small></div>" +
 		"<nav class=nav>" + links.String() + "</nav><div class=meta>" + meta + "</div></div>" +
-		"<main>" + body + "</main>" + scriptTag + "</html>"
+		"<main>" + body + "</main>" + scriptTag + "</body></html>"
 }
 
 const hostPickerJS = `(function(){
@@ -70,13 +97,13 @@ const hostPickerJS = `(function(){
       cb.checked = on;
     });
     updateCount(formId);
-  });
+  }, {signal: page.signal()});
   document.addEventListener('change', function(e){
     var cb = e.target;
     if (cb && cb.matches && cb.matches('input[type=checkbox][name=host][form]')) {
       updateCount(cb.getAttribute('form'));
     }
-  });
+  }, {signal: page.signal()});
 })();`
 
 // shell wraps Shell and automatically injects the live topbar indicator when

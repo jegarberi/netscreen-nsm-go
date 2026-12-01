@@ -504,7 +504,7 @@ const firewallsLoadPollerJS = `
       var tbody = document.getElementById('load-job-items');
       if (tbody && Array.isArray(j.items)) {
         if (j.items.length === 0) {
-          tbody.innerHTML = '<tr><td colspan=4 class=muted>No valid firewall rows in this job.</td></tr>';
+          page.html(tbody, '<tr><td colspan=4 class=muted>No valid firewall rows in this job.</td></tr>');
         } else {
           var rows = [];
           for (var i = 0; i < j.items.length; i++) {
@@ -512,7 +512,7 @@ const firewallsLoadPollerJS = `
             var det = it.error || ((it.product || '') + (it.version ? ' ' + it.version : '')).trim();
             rows.push('<tr><td class=mono>' + escH(it.host) + '</td><td>' + escH(it.user) + '</td><td>' + itemBadge(it.status) + '</td><td>' + escH(det) + '</td></tr>');
           }
-          tbody.innerHTML = rows.join('');
+          page.html(tbody, rows.join(''));
         }
       }
     }
@@ -531,14 +531,14 @@ const firewallsLoadPollerJS = `
         else if (rj.failed > 0) st = rj.succeeded + ' ok, ' + rj.failed + ' err';
         html += '<a class="' + cls + '" href="/?load_job=' + encodeURIComponent(rj.id) + '#firewalls"><span class=mono>' + escH(rj.id) + '</span> <span class=muted>(' + escH(st) + ')</span></a>';
       }
-      recentEl.innerHTML = html;
+      page.html(recentEl, html);
     }
 
     // Update loaded firewalls table live
     var fwTbody = document.getElementById('firewalls-tbody');
     if (fwTbody && Array.isArray(d.firewalls)) {
       if (d.firewalls.length === 0) {
-        fwTbody.innerHTML = '<tr><td colspan=7 class=muted>No firewalls loaded.</td></tr>';
+        page.html(fwTbody, '<tr><td colspan=7 class=muted>No firewalls loaded.</td></tr>');
       } else {
         var frows = [];
         for (var f = 0; f < d.firewalls.length; f++) {
@@ -549,7 +549,7 @@ const firewallsLoadPollerJS = `
           frows.push('<tr><td>' + escH(fw.host) + '</td><td>' + escH(fw.user) + '</td><td>' + escH(fw.status) + '</td><td>' + escH(fw.detail) + '</td><td>' + escH(fw.reachable) + '</td><td>' + nsm + '</td>' +
             '<td><form method=post action=/firewalls/remove style="margin:0"><input type=hidden name=host value="' + escH(fw.host) + '"><button class=btn type=submit>Remove</button></form></td></tr>');
         }
-        fwTbody.innerHTML = frows.join('');
+        page.html(fwTbody, frows.join(''));
       }
     }
 
@@ -557,7 +557,7 @@ const firewallsLoadPollerJS = `
     var devWrap = document.getElementById('devices-db-wrap');
     if (devWrap && Array.isArray(d.devices)) {
       if (d.devices.length === 0) {
-        devWrap.innerHTML = '<p class=muted>No devices recorded yet.</p>';
+        page.html(devWrap, '<p class=muted>No devices recorded yet.</p>');
       } else {
         var drows = [];
         for (var m = 0; m < d.devices.length; m++) {
@@ -566,7 +566,7 @@ const firewallsLoadPollerJS = `
           bkp += ' &middot; <a href="/configcheck?host=' + encodeURIComponent(dv.host) + '">check vs running</a>';
           drows.push('<tr><td>' + escH(dv.host) + '</td><td>' + escH(dv.user) + '</td><td>' + escH((dv.product || '') + ' ' + (dv.version || '')) + '</td><td>' + escH(dv.status) + '</td><td>' + escH(dv.last_seen) + '</td><td>' + bkp + '</td></tr>');
         }
-        devWrap.innerHTML = '<table><thead><tr><th>Device</th><th>User</th><th>Product</th><th>Last status</th><th>Last seen</th><th>Last backup</th></tr></thead><tbody>' + drows.join('') + '</tbody></table>';
+        page.html(devWrap, '<table><thead><tr><th>Device</th><th>User</th><th>Product</th><th>Last status</th><th>Last seen</th><th>Last backup</th></tr></thead><tbody>' + drows.join('') + '</tbody></table>');
       }
     }
 
@@ -578,10 +578,10 @@ const firewallsLoadPollerJS = `
   }
 
   var url = '/firewalls/load/status?include=tables' + (jobId ? '&id=' + encodeURIComponent(jobId) : '');
-  var timer = setInterval(function(){
+  var timer = page.every(function(){
     if (busy) return;
     busy = true;
-    fetch(url, {cache:'no-store'})
+    fetch(url, {cache:'no-store', signal: page.signal()})
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(d){
         if (!d) return;

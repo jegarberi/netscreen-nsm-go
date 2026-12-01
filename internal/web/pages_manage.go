@@ -215,7 +215,7 @@ func (s *Server) managePage(host string, hosts []string, activeTab, msg, errMsg,
 		"<section class=card><header><h2>Manage firewall objects, addresses &amp; policies</h2>%s</header>"+
 			"<div class=row style='gap:8px'>"+
 			"<form method=get action=/manage class=row style='margin:0;gap:8px'>"+
-			"<label>Selected firewall <select name=host onchange='this.form.submit()'>%s</select></label>"+
+			"<label>Selected firewall <select name=host onchange='this.form.requestSubmit()'>%s</select></label>"+
 			"<input type=hidden name=tab value='%s'>"+
 			"<noscript><button class=btn type=submit>Select</button></noscript></form>%s%s</div></section>",
 		snapInfo, pickerOpts.String(), attrEsc(activeTab), refreshBtn, quickLinks,
@@ -686,7 +686,7 @@ const manageJS = `(function(){
     document.querySelectorAll('[data-mtab]').forEach(function(b){ b.classList.toggle('on', b.dataset.mtab === k); });
     var u = new URL(location.href);
     u.searchParams.set('tab', k);
-    try { history.replaceState(null, '', u.pathname + u.search); } catch (e) {}
+    try { history.replaceState(history.state, '', u.pathname + u.search); } catch (e) {}
   }
   showTab(DEF);
   document.querySelectorAll('[data-mtab]').forEach(function(b){

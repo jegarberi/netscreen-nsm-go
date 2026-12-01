@@ -490,8 +490,8 @@ func (s *Server) nsmPage(host, kind, q, pauseParam, taskID string) string {
 	)
 	filterBar := fmt.Sprintf(
 		"<form method=get action=/nsm class=filters>%s"+
-			"<label>Host <select name=host onchange='this.form.submit()'>%s</select></label>"+
-			"<label>Type <select name=kind onchange='this.form.submit()'>%s</select></label>"+
+			"<label>Host <select name=host onchange='this.form.requestSubmit()'>%s</select></label>"+
+			"<label>Type <select name=kind onchange='this.form.requestSubmit()'>%s</select></label>"+
 			"<input id=nsm-q type=search name=q value='%s' placeholder='Search OID, IP, log text…' style='min-width:200px'>"+
 			"<button type=submit class='btn primary'>Filter</button>%s</form>",
 		pauseHidden, hostOpts.String(), kindOpts.String(), esc(q), clearLink,
@@ -565,7 +565,7 @@ func (s *Server) nsmPage(host, kind, q, pauseParam, taskID string) string {
     var u = new URL(location.href);
     if (paused) u.searchParams.set('pause', '1');
     else u.searchParams.delete('pause');
-    try { history.replaceState(null, '', u.pathname + u.search); } catch (e) {}
+    try { history.replaceState(history.state, '', u.pathname + u.search); } catch (e) {}
     if (hidden) hidden.value = paused ? '1' : '';
     document.querySelectorAll('[data-nsm-pause-sync]').forEach(function(el){ el.value = paused ? '1' : ''; });
   }
@@ -591,10 +591,10 @@ func (s *Server) nsmPage(host, kind, q, pauseParam, taskID string) string {
   function schedule() {
     if (timer) { clearInterval(timer); timer = null; }
     if (!paused) {
-      timer = setInterval(function(){
+      timer = page.every(function(){
         if (paused) return;
         if (isInspecting()) { render(); return; }
-        location.reload();
+        page.refresh();
       }, 5000);
     }
   }
@@ -608,13 +608,13 @@ func (s *Server) nsmPage(host, kind, q, pauseParam, taskID string) string {
     });
   }
   if (nowBtn) {
-    nowBtn.addEventListener('click', function(){ location.reload(); });
+    nowBtn.addEventListener('click', function(){ page.refresh(); });
   }
   if (search) {
     search.addEventListener('focus', render);
     search.addEventListener('blur', render);
   }
-  document.addEventListener('toggle', function(){ render(); }, true);
+  document.addEventListener('toggle', function(){ render(); }, {capture: true, signal: page.signal()});
 
   // Paired NSM device selection & delete controls
   var devBoxes = Array.prototype.slice.call(document.querySelectorAll('input[data-nsm-dev]'));
@@ -654,12 +654,14 @@ func (s *Server) nsmPage(host, kind, q, pauseParam, taskID string) string {
   if (selAllBtn) selAllBtn.addEventListener('click', function(){ setAll(true); });
   if (deselAllBtn) deselAllBtn.addEventListener('click', function(){ setAll(false); });
   if (delForm) {
+    // htmx sends a form even after preventDefault, so stop the event before htmx sees it.
     delForm.addEventListener('submit', function(e){
       var n = devBoxes.filter(function(cb){ return cb.checked; }).length;
       if (n === 0 || !confirm('Delete ' + n + ' selected paired NSM device(s)? They will need to re-pair on next connect.')) {
         e.preventDefault();
+        e.stopImmediatePropagation();
       }
-    });
+    }, true);
   }
   document.querySelectorAll('[data-nsm-del-one]').forEach(function(b){
     b.addEventListener('click', function(){
@@ -667,7 +669,7 @@ func (s *Server) nsmPage(host, kind, q, pauseParam, taskID string) string {
       if (!id || !delOneForm || !delOneId) return;
       if (!confirm('Delete paired NSM device ' + id + '? It will need to re-pair on next connect.')) return;
       delOneId.value = id;
-      delOneForm.submit();
+      delOneForm.requestSubmit();
     });
   });
 
