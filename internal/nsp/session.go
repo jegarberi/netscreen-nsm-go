@@ -432,18 +432,13 @@ func (s *DeviceKeyStore) FindByVerify(ip string, sig, data []byte) (*DeviceKeyRe
 	if s == nil || len(sig) == 0 || len(data) == 0 {
 		return nil, false
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	for _, rec := range s.records {
-		if rec != nil && rec.IP == ip && rec.DevicePub != nil && rec.DevicePub.VerifyText(sig, data) {
-			cp := *rec
-			return &cp, true
-		}
-	}
-	for _, rec := range s.records {
-		if rec != nil && rec.IP != ip && rec.DevicePub != nil && rec.DevicePub.VerifyText(sig, data) {
-			cp := *rec
-			return &cp, true
+	recs := s.List() // copies: no lock is held across the RSA checks
+	for _, sameIP := range []bool{true, false} {
+		for i := range recs {
+			rec := &recs[i]
+			if (rec.IP == ip) == sameIP && rec.DevicePub != nil && rec.DevicePub.VerifyText(sig, data) {
+				return rec, true
+			}
 		}
 	}
 	return nil, false
@@ -942,8 +937,15 @@ func (s *CSPServer) Close() error { return s.ln.Close() }
 func (s *CSPServer) accept() {
 	for {
 		conn, err := s.ln.Accept()
-		if err != nil {
+		if errors.Is(err, net.ErrClosed) {
 			return
+		}
+		if err != nil { // e.g. out of file descriptors: keep serving once it clears
+			if s.logf != nil {
+				s.logf("[!] CSP accept: %v", err)
+			}
+			time.Sleep(100 * time.Millisecond)
+			continue
 		}
 		if s.cfg != nil {
 			go ServeCSPWithConfig(conn, *s.cfg)

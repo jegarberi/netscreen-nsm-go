@@ -115,10 +115,7 @@ func (s *Server) firewallSerial(host string) string {
 	if s == nil || s.db == nil {
 		return ""
 	}
-	if snap := s.db.LatestSnapshotData(host); snap != nil && snap.Data != nil {
-		return devField(snap.Data.System, "Serial Number")
-	}
-	return ""
+	return devField(s.db.LatestSystem(host), "Serial Number")
 }
 
 // nsmMatchesFirewall reports whether a paired NSM device is the same physical box

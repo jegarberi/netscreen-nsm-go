@@ -22,6 +22,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"time"
 )
 
 // Port is the NACN listener port.
@@ -173,8 +174,13 @@ func Serve(ln net.Listener, reg *Registry, logf func(string, ...any)) {
 	logf("[*] NACN phone-home listener on %s (auto-accept)", ln.Addr())
 	for {
 		conn, err := ln.Accept()
-		if err != nil {
+		if errors.Is(err, net.ErrClosed) {
 			return
+		}
+		if err != nil { // e.g. out of file descriptors: keep serving once it clears
+			logf("[!] NACN accept: %v", err)
+			time.Sleep(100 * time.Millisecond)
+			continue
 		}
 		go handle(conn, reg, logf)
 	}
@@ -182,6 +188,7 @@ func Serve(ln net.Listener, reg *Registry, logf func(string, ...any)) {
 
 func handle(conn net.Conn, reg *Registry, logf func(string, ...any)) {
 	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(30 * time.Second)) // a stalled device must not hold its socket forever
 	ip, _, _ := net.SplitHostPort(conn.RemoteAddr().String())
 	h, err := readN(conn, 8)
 	if err != nil {

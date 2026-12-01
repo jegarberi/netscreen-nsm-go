@@ -68,7 +68,26 @@ type DB struct {
 	db        *sql.DB
 	logf      func(string, ...any)
 	lastPrune time.Time
+
+	// Read by every page for every firewall, so kept in memory: pages must not
+	// queue on mu hundreds of times. Filled and cleared with mu held.
+	hostIPs sync.Map // host -> *HostIPs (nil: no row)
+	systems sync.Map // host -> string
+
+	// Metrics wait here and are written in one transaction, so hundreds of
+	// reporting devices do not each queue on mu for their own commit.
+	metricMu    sync.Mutex
+	metrics     []NSMMetric
+	metricsLost int
+	stop        chan struct{}
+	stopOnce    sync.Once
+	flusher     sync.WaitGroup
 }
+
+const (
+	metricFlushInterval = time.Second
+	maxPendingMetrics   = 50000 // beyond this new metrics are dropped and counted
+)
 
 // backupRetention caps how many backups are kept per host (newest wins).
 const backupRetention = 100
@@ -80,10 +99,12 @@ func OpenDB(path string) (*DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	// synchronous=NORMAL is corruption-safe under WAL but skips the fsync on every
+	// commit: a power cut can lose the last commits, a process crash cannot.
 	// modernc's sqlite is not safe for concurrent writers on one *sql.DB; one conn
 	// plus WAL + a busy timeout gives reliable serialized access.
 	d.SetMaxOpenConns(1)
-	for _, p := range []string{"PRAGMA journal_mode=WAL", "PRAGMA busy_timeout=5000", "PRAGMA foreign_keys=ON"} {
+	for _, p := range []string{"PRAGMA journal_mode=WAL", "PRAGMA synchronous=NORMAL", "PRAGMA busy_timeout=5000", "PRAGMA foreign_keys=ON"} {
 		if _, err := d.Exec(p); err != nil {
 			d.Close()
 			return nil, err
@@ -97,7 +118,9 @@ func OpenDB(path string) (*DB, error) {
 	// column already exists is expected and ignored.
 	d.Exec(`ALTER TABLE devices ADD COLUMN password TEXT`)
 	d.Exec(`ALTER TABLE jobs ADD COLUMN kind TEXT NOT NULL DEFAULT 'backup'`)
-	return &DB{db: d, logf: func(string, ...any) {}}, nil
+	out := &DB{db: d, logf: func(string, ...any) {}, stop: make(chan struct{})}
+	out.flusher.Go(out.flushLoop)
+	return out, nil
 }
 
 // SetLogger sets where database errors are logged.
@@ -111,6 +134,8 @@ func (d *DB) SetLogger(logf func(string, ...any)) {
 
 // Close closes the underlying database.
 func (d *DB) Close() error {
+	d.stopOnce.Do(func() { close(d.stop) })
+	d.flusher.Wait() // the loop writes what is pending before it returns
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.db != nil {
@@ -232,6 +257,9 @@ func (d *DB) SaveSnapshot(host string, ping, ssh, telnet *bool, ok bool, errMsg 
 		b, _ := json.Marshal(data)
 		dataJSON = string(b)
 	}
+	if data != nil {
+		d.systems.Delete(host)
+	}
 	d.exec(`INSERT INTO snapshots (host,polled_at,ping,ssh,telnet,ok,error,data) VALUES (?,?,?,?,?,?,?,?)`,
 		host, float64(time.Now().UnixNano())/1e9, b2i(ping), b2i(ssh), b2i(telnet), okv, errMsg, dataJSON)
 }
@@ -241,15 +269,36 @@ func (d *DB) LatestSnapshot(host string) *Snapshot {
 	return d.snapshot(`SELECT polled_at,ping,ssh,telnet,ok,error,data FROM snapshots WHERE host=? ORDER BY polled_at DESC LIMIT 1`, host)
 }
 
+const latestDataSQL = `SELECT polled_at,ping,ssh,telnet,ok,error,data FROM snapshots WHERE host=? AND data IS NOT NULL ORDER BY polled_at DESC LIMIT 1`
+
 // LatestSnapshotData returns the most recent poll that actually read the device,
 // skipping failed polls, or nil.
 func (d *DB) LatestSnapshotData(host string) *Snapshot {
-	return d.snapshot(`SELECT polled_at,ping,ssh,telnet,ok,error,data FROM snapshots WHERE host=? AND data IS NOT NULL ORDER BY polled_at DESC LIMIT 1`, host)
+	return d.snapshot(latestDataSQL, host)
+}
+
+// LatestSystem returns the system text of LatestSnapshotData, or "".
+func (d *DB) LatestSystem(host string) string {
+	if v, ok := d.systems.Load(host); ok {
+		return v.(string)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	system := ""
+	if s := d.snapshotLocked(latestDataSQL, host); s != nil && s.Data != nil {
+		system = s.Data.System
+	}
+	d.systems.Store(host, system)
+	return system
 }
 
 func (d *DB) snapshot(query, host string) *Snapshot {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	return d.snapshotLocked(query, host)
+}
+
+func (d *DB) snapshotLocked(query, host string) *Snapshot {
 	row := d.db.QueryRow(query, host)
 	var s Snapshot
 	s.Host = host
@@ -560,6 +609,7 @@ type HostIPs struct {
 func (d *DB) SaveHostIPs(host string, ips []string, errMsg string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	d.hostIPs.Delete(host)
 	if errMsg != "" {
 		d.exec(`INSERT INTO host_ips (host,checked_at,error) VALUES (?,?,?)
 			ON CONFLICT(host) DO UPDATE SET checked_at=excluded.checked_at, error=excluded.error`,
@@ -574,18 +624,26 @@ func (d *DB) SaveHostIPs(host string, ips []string, errMsg string) {
 }
 
 // HostIPs returns the stored DNS result for host, or nil if it was never looked up.
+// The result is shared and must not be modified.
 func (d *DB) HostIPs(host string) *HostIPs {
+	if v, ok := d.hostIPs.Load(host); ok {
+		return v.(*HostIPs)
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	var h HostIPs
 	var ips string
-	if d.db.QueryRow(`SELECT ips,resolved_at,checked_at,error FROM host_ips WHERE host=?`, host).
-		Scan(&ips, &h.ResolvedAt, &h.CheckedAt, &h.Error) != nil {
+	if err := d.db.QueryRow(`SELECT ips,resolved_at,checked_at,error FROM host_ips WHERE host=?`, host).
+		Scan(&ips, &h.ResolvedAt, &h.CheckedAt, &h.Error); err != nil {
+		if err == sql.ErrNoRows {
+			d.hostIPs.Store(host, (*HostIPs)(nil))
+		}
 		return nil
 	}
 	if ips != "" {
 		h.IPs = strings.Split(ips, ",")
 	}
+	d.hostIPs.Store(host, &h)
 	return &h
 }
 
@@ -654,20 +712,55 @@ type NSMMetric struct {
 	Summary  string
 }
 
-// SaveNSMMetric stores one metric. Rows older than NSMMetricRetention are pruned
-// at most once an hour.
+// SaveNSMMetric queues one metric; it is written within metricFlushInterval.
 func (d *DB) SaveNSMMetric(m NSMMetric) {
-	d.mu.Lock()
-	defer d.mu.Unlock()
 	if len(m.Summary) > 1000 {
 		m.Summary = m.Summary[:1000]
 	}
-	ts := float64(m.Time.UnixNano()) / 1e9
 	if m.Time.IsZero() {
-		ts = now()
+		m.Time = time.Now()
 	}
-	d.exec(`INSERT INTO nsm_metrics (ts,ip,kind,subject,severity,summary) VALUES (?,?,?,?,?,?)`,
-		ts, m.IP, m.Kind, m.Subject, m.Severity, m.Summary)
+	d.metricMu.Lock()
+	defer d.metricMu.Unlock()
+	if len(d.metrics) >= maxPendingMetrics {
+		d.metricsLost++
+		return
+	}
+	d.metrics = append(d.metrics, m)
+}
+
+func (d *DB) flushLoop() {
+	t := time.NewTicker(metricFlushInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-t.C:
+			d.flushMetrics()
+		case <-d.stop:
+			d.flushMetrics()
+			return
+		}
+	}
+}
+
+// flushMetrics writes the queued metrics. Rows older than NSMMetricRetention are
+// pruned at most once an hour.
+func (d *DB) flushMetrics() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.metricMu.Lock()
+	batch, lost := d.metrics, d.metricsLost
+	d.metrics, d.metricsLost = nil, 0
+	d.metricMu.Unlock()
+	if lost > 0 {
+		d.logf("db: dropped %d NSM metric(s), more arrive than can be written", lost)
+	}
+	if len(batch) == 0 {
+		return
+	}
+	if err := d.insertMetrics(batch); err != nil {
+		d.logf("db error (%d NSM metrics lost): %v", len(batch), err)
+	}
 	if time.Since(d.lastPrune) > time.Hour {
 		d.lastPrune = time.Now()
 		cutoff := float64(time.Now().Add(-NSMMetricRetention).UnixNano()) / 1e9
@@ -675,9 +768,30 @@ func (d *DB) SaveNSMMetric(m NSMMetric) {
 	}
 }
 
+// insertMetrics writes a batch in one transaction. Caller holds d.mu.
+func (d *DB) insertMetrics(batch []NSMMetric) error {
+	tx, err := d.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	st, err := tx.Prepare(`INSERT INTO nsm_metrics (ts,ip,kind,subject,severity,summary) VALUES (?,?,?,?,?,?)`)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	for _, m := range batch {
+		if _, err := st.Exec(float64(m.Time.UnixNano())/1e9, m.IP, m.Kind, m.Subject, m.Severity, m.Summary); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 // NSMMetrics returns the newest metrics, optionally limited to some device IPs
 // (ips nil = all devices) and one kind ("" = all kinds), up to limit rows.
 func (d *DB) NSMMetrics(ips []string, kind string, limit int) []NSMMetric {
+	d.flushMetrics()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	q := `SELECT ts,ip,kind,COALESCE(subject,''),COALESCE(severity,''),COALESCE(summary,'')
