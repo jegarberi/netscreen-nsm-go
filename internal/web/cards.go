@@ -25,20 +25,17 @@ func (s *Server) firewallsCard(loadJobID string) string {
 	}
 	var rows strings.Builder
 	any := false
-	paired := s.pairedNSMDevices()
+	// Matched before Each, which holds the registry lock: matching may hit DNS.
+	nsmIP := s.nsmLinks(s.pairedNSMDevices())
 	s.reg.Each(func(host string, e *fw.Entry) {
 		any = true
 		detail := e.Error
 		if detail == "" {
 			detail = strings.TrimSpace(e.Product + " " + e.Version)
 		}
-		nsmCell := "<span class=muted>not paired</span>"
-		serial := s.firewallSerial(host)
-		for _, d := range paired {
-			if nsmMatchesFirewall(host, serial, d) {
-				nsmCell = fmt.Sprintf("<a href='/nsm?host=%s'>paired</a>", qesc(d.IP))
-				break
-			}
+		nsmCell := nsmSnapshotForm(host)
+		if ip, ok := nsmIP[host]; ok {
+			nsmCell = fmt.Sprintf("<a href='/nsm?host=%s'>paired</a>", qesc(ip))
 		}
 		rows.WriteString(fmt.Sprintf(
 			"<tr><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td>"+

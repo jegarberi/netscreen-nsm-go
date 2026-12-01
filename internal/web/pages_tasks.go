@@ -171,6 +171,8 @@ func taskKindLabel(kind string) string {
 		return "Duplicate cleanup"
 	case "device_refresh":
 		return "Device fetch"
+	case "nsm_snapshot":
+		return "NSM link snapshot"
 	case "manage_refresh":
 		return "Manage fetch"
 	case "manage_push":
