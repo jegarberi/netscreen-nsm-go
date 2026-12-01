@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,9 +17,11 @@ import (
 
 func TestNSMMatchesFirewall(t *testing.T) {
 	old := lookupHost
-	lookups := 0
+	var lookups atomic.Int32
+	release := make(chan struct{})
 	lookupHost = func(_ context.Context, h string) ([]string, error) {
-		lookups++
+		lookups.Add(1)
+		<-release // DNS is slow
 		if h == "fw1.test" {
 			return []string{"10.9.9.9", "192.168.1.1"}, nil
 		}
@@ -38,6 +41,28 @@ func TestNSMMatchesFirewall(t *testing.T) {
 	srv := &Server{reg: reg, db: db}
 
 	paired := pairedNSMRow{IP: "192.168.1.1", Serial: "0129022007000032"}
+	// Slow DNS must not hold up a page: matching answers at once, unmatched, and
+	// repeated calls share the lookup in flight.
+	done := make(chan bool)
+	go func() {
+		srv.nsmLinks([]pairedNSMRow{paired})
+		done <- len(srv.nsmLinks([]pairedNSMRow{paired})) == 0
+	}()
+	select {
+	case ok := <-done:
+		if !ok {
+			t.Error("unresolved hostname matched")
+		}
+	case <-time.After(5 * time.Second):
+		t.Error("matching blocked on DNS")
+	}
+	close(release)
+	for deadline := time.Now().Add(5 * time.Second); db.HostIPs("fw1.test") == nil || db.HostIPs("nope.test") == nil; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("background lookups never stored")
+		}
+	}
+
 	cases := []struct {
 		name   string
 		host   string
@@ -63,8 +88,8 @@ func TestNSMMatchesFirewall(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
-	if lookups != 2 {
-		t.Errorf("expected one stored lookup per hostname, got %d lookups", lookups)
+	if n := lookups.Load(); n != 2 {
+		t.Errorf("expected one stored lookup per hostname, got %d lookups", n)
 	}
 
 	// Stored results survive a restart; only a refresh picks up a DNS change, and

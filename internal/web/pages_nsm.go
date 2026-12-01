@@ -124,8 +124,7 @@ func (s *Server) firewallSerial(host string) string {
 // nsmMatchesFirewall reports whether a paired NSM device is the same physical box
 // as a manually loaded firewall. Serial numbers decide when both sides have one;
 // otherwise the device's NSM source IP must be one of the firewall's addresses
-// (firewalls may be loaded by hostname, NSM only sees IPs). May do a DNS lookup,
-// so don't call it while holding a lock.
+// (firewalls may be loaded by hostname, NSM only sees IPs).
 func (s *Server) nsmMatchesFirewall(host, serial string, d pairedNSMRow) bool {
 	if serial != "" && d.Serial != "" {
 		return serial == d.Serial
@@ -134,7 +133,7 @@ func (s *Server) nsmMatchesFirewall(host, serial string, d pairedNSMRow) bool {
 }
 
 // nsmLinks maps each loaded firewall that matches a paired NSM device to that
-// device's IP. May do DNS lookups.
+// device's IP.
 func (s *Server) nsmLinks(paired []pairedNSMRow) map[string]string {
 	out := make(map[string]string)
 	if s.reg == nil {
@@ -163,9 +162,10 @@ func nsmSnapshotForm(host string) string {
 // lookupHost is swapped out in tests.
 var lookupHost = net.DefaultResolver.LookupHost
 
-// firewallIPs returns the IPs of a loaded firewall. A hostname is resolved once and
-// kept in the database until refreshed by hand; one that has never resolved is
-// retried after a minute.
+// firewallIPs returns the known IPs of a loaded firewall. It runs while pages
+// render, so it never waits on DNS: a hostname is resolved once in the background
+// and kept in the database until refreshed by hand; one that has never resolved
+// is retried after a minute.
 func (s *Server) firewallIPs(host string) []string {
 	if net.ParseIP(host) != nil {
 		return []string{host}
@@ -176,13 +176,21 @@ func (s *Server) firewallIPs(host string) []string {
 	}
 	h := s.db.HostIPs(host)
 	if h == nil || (len(h.IPs) == 0 && time.Now().Unix()-int64(h.CheckedAt) >= 60) {
-		return s.resolveHost(host)
+		if _, busy := s.resolving.LoadOrStore(host, true); !busy {
+			go func() {
+				defer s.resolving.Delete(host)
+				s.resolveHost(host)
+			}()
+		}
+	}
+	if h == nil {
+		return nil
 	}
 	return h.IPs
 }
 
 // resolveHost looks host up in DNS and stores the outcome.
-func (s *Server) resolveHost(host string) []string {
+func (s *Server) resolveHost(host string) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	ips, err := lookupHost(ctx, host)
@@ -191,7 +199,6 @@ func (s *Server) resolveHost(host string) []string {
 		ips, errMsg = nil, err.Error()
 	}
 	s.db.SaveHostIPs(host, ips, errMsg)
-	return ips
 }
 
 // loadedHostnames returns the firewalls loaded by hostname rather than IP.

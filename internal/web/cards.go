@@ -25,7 +25,7 @@ func (s *Server) firewallsCard(loadJobID string) string {
 	}
 	var rows strings.Builder
 	any := false
-	// Matched before Each, which holds the registry lock: matching may hit DNS.
+	// Matched before Each, which holds the registry lock that matching also takes.
 	nsmIP := s.nsmLinks(s.pairedNSMDevices())
 	s.reg.Each(func(host string, e *fw.Entry) {
 		any = true

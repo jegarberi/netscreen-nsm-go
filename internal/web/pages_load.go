@@ -148,7 +148,7 @@ func (s *Server) handleFirewallsLoadStatus(w http.ResponseWriter, r *http.Reques
 
 	if includeTables {
 		fws := make([]firewallTableRow, 0, resp.LoadedCount)
-		nsmIP := s.nsmLinks(s.pairedNSMDevices()) // before Each: may hit DNS
+		nsmIP := s.nsmLinks(s.pairedNSMDevices()) // before Each: also takes the registry lock
 		s.reg.Each(func(host string, e *fw.Entry) {
 			ip, linked := nsmIP[host]
 			detail := e.Error

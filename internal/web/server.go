@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 
 	"juniper/internal/fw"
 )
@@ -23,6 +24,8 @@ type Server struct {
 	sched *fw.Scheduler
 	tasks *fw.TaskManager
 	retry *fw.Retrier
+
+	resolving sync.Map // hostnames with a background DNS lookup in flight
 }
 
 // New wires the UI to the manager components.
