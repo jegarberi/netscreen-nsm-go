@@ -7,7 +7,7 @@ import (
 )
 
 func TestInterfaceStatsPoll(t *testing.T) {
-	req, err := Parse(BuildInterfaceStatsReq(OIDInterfaceStatsLong, "0162012345678901", 3))
+	req, err := Parse(BuildInterfaceStatsReq(OIDInterfaceStatsLong, "0162012345678901", 3, 5))
 	if err != nil || req.PDU != PDUGetReq || len(req.Varbinds) != 1 || req.Varbinds[0].OID != OIDInterfaceStatsLong {
 		t.Fatalf("request: %v %+v", err, req)
 	}

@@ -83,11 +83,56 @@ var ifStatsCols = []string{"in_bytes", "out_bytes", "in_pkts", "out_pkts",
 
 // BuildInterfaceStatsReq builds a GET_REQ taking only the device serial, for
 // OIDInterfaceStatsLong or OIDDevIf.
-func BuildInterfaceStatsReq(oid uint32, serial string, nspVersion int) []byte {
+func BuildInterfaceStatsReq(oid uint32, serial string, nspVersion int, requestID uint32) []byte {
 	if nspVersion <= 0 {
 		nspVersion = 3
 	}
-	return Build(PDUGetReq, nextServerRequestID(), []Varbind{VBBytes(oid, encodeNSPString(serial))}, nspVersion, 0)
+	return Build(PDUGetReq, requestID, []Varbind{VBBytes(oid, encodeNSPString(serial))}, nspVersion, 0)
+}
+
+// PollStatus is what happened to a device's latest interface poll, so a poll
+// that gets no data says why.
+type PollStatus struct {
+	Sent         time.Time
+	Names, Stats string // outcome of the OID_DEV_IF and stats requests
+	namesRID     uint32
+	statsRID     uint32
+}
+
+var (
+	pollStatusMu sync.Mutex
+	pollStatus   = map[string]*PollStatus{}
+)
+
+// InterfacePollStatus returns the latest interface poll of the device at ip.
+func InterfacePollStatus(ip string) (PollStatus, bool) {
+	pollStatusMu.Lock()
+	defer pollStatusMu.Unlock()
+	st, ok := pollStatus[ip]
+	if !ok {
+		return PollStatus{}, false
+	}
+	return *st, true
+}
+
+// pollReply records the outcome of a reply to one of ip's poll requests and
+// reports whether m was one.
+func pollReply(ip string, m *Message, outcome func() string) bool {
+	pollStatusMu.Lock()
+	defer pollStatusMu.Unlock()
+	st := pollStatus[ip]
+	if st == nil || m.PDU == PDUGetReq {
+		return false
+	}
+	switch m.RequestID {
+	case st.namesRID:
+		st.Names = outcome()
+	case st.statsRID:
+		st.Stats = outcome()
+	default:
+		return false
+	}
+	return true
 }
 
 // pollInterfaces asks one device for its interface counters every
@@ -107,9 +152,17 @@ func pollInterfaces(done <-chan struct{}, ip, serial string, nspVersion int, sen
 		case <-poke:
 		}
 		wait = InterfacePollInterval
+		st := &PollStatus{Sent: time.Now(), Names: "no reply yet", Stats: "no reply yet",
+			namesRID: nextServerRequestID(), statsRID: nextServerRequestID()}
+		pollStatusMu.Lock()
+		pollStatus[ip] = st
+		pollStatusMu.Unlock()
 		// Names first, so the stats reply that follows can use them.
-		for _, oid := range []uint32{OIDDevIf, OIDInterfaceStatsLong} {
-			if err := send(WrapServerNthNSP(BuildInterfaceStatsReq(oid, serial, nspVersion))); err != nil {
+		for _, q := range []struct {
+			oid uint32
+			rid uint32
+		}{{OIDDevIf, st.namesRID}, {OIDInterfaceStatsLong, st.statsRID}} {
+			if err := send(WrapServerNthNSP(BuildInterfaceStatsReq(q.oid, serial, nspVersion, q.rid))); err != nil {
 				logf("    %s interface stats poll: %v", ip, err)
 				return
 			}
@@ -133,6 +186,13 @@ func PollInterfacesNow(ip string) bool {
 	return ok
 }
 
+// InterfacePollerRunning reports whether the device at ip is connected with its
+// interface poller running.
+func InterfacePollerRunning(ip string) bool {
+	_, ok := pollers.Load(ip)
+	return ok
+}
+
 // recordInterfaceMetrics emits interface metrics from a device NSP message: one
 // per interface for an OID_INTERFACE_STATS_ALL_LONG_EXT reply, or the decoded
 // summary for any other interface statistics varbind the device sends.
@@ -140,6 +200,11 @@ func recordInterfaceMetrics(ip string, m *Message) {
 	if m == nil {
 		return
 	}
+	pollReply(ip, m, func() string {
+		out := pollOutcome(m)
+		Events.Add(ip, "interface-poll", out)
+		return out
+	})
 	now := time.Now()
 	for _, vb := range m.Varbinds {
 		if vb.OID == OIDDevIf && vb.Kind == tagStr && m.PDU != PDUGetReq {
@@ -192,4 +257,22 @@ func recordInterfaceMetrics(ip string, m *Message) {
 			}
 		}
 	}
+}
+
+// pollOutcome describes a device's reply to an interface poll request.
+func pollOutcome(m *Message) string {
+	if m.ErrorStatus != 0 {
+		return fmt.Sprintf("the firewall answered with error status %d (index %d)", m.ErrorStatus, m.ErrorIdx)
+	}
+	if len(m.Varbinds) == 0 {
+		return "the firewall answered with no data"
+	}
+	vb := m.Varbinds[0]
+	if vb.Kind != tagStr {
+		return "the firewall answered " + decodeVarbind(m.PDU, vb).Summary
+	}
+	if rows, _, ok := decodeVarbindRows(m.PDU, vb.OID, vb.Value); ok {
+		return fmt.Sprintf("%d interface(s)", len(rows))
+	}
+	return fmt.Sprintf("reply of %d bytes could not be decoded (raw bytes on the NSM page)", len(vb.Value))
 }

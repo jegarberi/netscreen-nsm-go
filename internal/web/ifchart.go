@@ -231,5 +231,27 @@ func (s *Server) interfaceChartsFor(host string, ips []string, rng, base, from s
 	poll := fmt.Sprintf("<form method=post action=/metrics/poll class=ifpoll><input type=hidden name=host value='%s'>"+
 		"<input type=hidden name=range value='%s'><input type=hidden name=from value='%s'><button type=submit class=btn title='Ask the firewall for its interface counters now'>Poll now</button></form>",
 		attrEsc(host), r.Val, attrEsc(from))
-	return "<div class=ifranges>" + opts.String() + poll + "</div>" + interfaceCharts(rates, now, r.Window, step)
+	return "<div class=ifranges>" + opts.String() + poll + "</div>" + pollStatusHTML(ips) + interfaceCharts(rates, now, r.Window, step)
+}
+
+// pollStatusHTML says, per device, how its latest interface poll went.
+func pollStatusHTML(ips []string) string {
+	var b strings.Builder
+	for _, ip := range ips {
+		st, polled := nsp.InterfacePollStatus(ip)
+		switch {
+		case !nsp.InterfacePollerRunning(ip):
+			fmt.Fprintf(&b, "<p class=hint>%s is not connected to NSM, so it is not being polled.", esc(ip))
+			if polled {
+				fmt.Fprintf(&b, " Its last poll, at %s: names: %s; counters: %s.", st.Sent.Local().Format("Jan 2 15:04:05"), esc(st.Names), esc(st.Stats))
+			}
+			b.WriteString("</p>")
+		case !polled:
+			fmt.Fprintf(&b, "<p class=hint>%s is connected; its first poll is due within a minute of connecting.</p>", esc(ip))
+		default:
+			fmt.Fprintf(&b, "<p class=hint>Last poll of %s at %s: names: %s; counters: %s.</p>",
+				esc(ip), st.Sent.Local().Format("Jan 2 15:04:05"), esc(st.Names), esc(st.Stats))
+		}
+	}
+	return b.String()
 }
