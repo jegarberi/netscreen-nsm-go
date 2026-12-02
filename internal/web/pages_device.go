@@ -139,7 +139,7 @@ func deviceBody(host string, d *fw.DeviceData) string {
 	// policies
 	var pr [][]string
 	for _, p := range d.Policies {
-		pr = append(pr, []string{fmt.Sprint(p.ID), p.From, p.To, p.Src, p.Dst, p.Service, p.Action})
+		pr = append(pr, []string{fmt.Sprint(p.ID), p.From, p.To, p.SrcText(), p.DstText(), p.ServiceText(), p.Action})
 	}
 	out.WriteString(devSection("Policies", devTable([]string{"ID", "From", "To", "Source", "Destination", "Service", "Action"}, pr), len(d.Policies), true))
 	// services

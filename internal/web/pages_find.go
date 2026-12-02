@@ -71,7 +71,7 @@ func (s *Server) findPage(host, src, dst, port, taskID string, hosts []string) s
 				var trs strings.Builder
 				for _, p := range rows {
 					trs.WriteString(fmt.Sprintf("<tr><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>",
-						p.ID, esc(p.From), esc(p.To), esc(p.Src), esc(p.Dst), esc(p.Service), esc(p.Action)))
+						p.ID, esc(p.From), esc(p.To), esc(p.SrcText()), esc(p.DstText()), esc(p.ServiceText()), esc(p.Action)))
 				}
 				result += "<p><b>IDs:</b> " + ids + "</p>" +
 					fmt.Sprintf("<p class=muted>%d of %d policies on %s</p>", len(rows), len(pols), esc(host))

@@ -648,8 +648,12 @@ func (s *Server) managePoliciesPanel(host string, data *fw.DeviceData) string {
 			if !enabled {
 				disabledFlag = "1"
 			}
+			edit := "<button type=button class=btn data-edit-pol"
+			if p.MultiMember() { // modify recreates the policy with one object of each
+				edit = "<button type=button class=btn disabled title='Several source, destination or service objects: edit this policy on the CLI'"
+			}
 			actions := fmt.Sprintf(
-				"<button type=button class=btn data-edit-pol data-id='%d' data-from='%s' data-to='%s' data-src='%s' data-dst='%s' data-svc='%s' data-act='%s' data-disabled='%s'>Edit</button> "+
+				"%s data-id='%d' data-from='%s' data-to='%s' data-src='%s' data-dst='%s' data-svc='%s' data-act='%s' data-disabled='%s'>Edit</button> "+
 					"<form method=post action=/manage/stage style='display:inline;margin:0'>"+
 					"<input type=hidden name=host value='%s'><input type=hidden name=tab value=policies>"+
 					"<input type=hidden name=action value='%s'><input type=hidden name=mode value=stage>"+
@@ -658,15 +662,15 @@ func (s *Server) managePoliciesPanel(host string, data *fw.DeviceData) string {
 					"<input type=hidden name=host value='%s'><input type=hidden name=tab value=policies>"+
 					"<input type=hidden name=action value=policy_delete><input type=hidden name=mode value=stage>"+
 					"<input type=hidden name=policy_id value='%d'><button class='btn danger' type=submit>Delete</button></form>",
-				p.ID, attrEsc(p.From), attrEsc(p.To), attrEsc(p.Src), attrEsc(p.Dst), attrEsc(p.Service),
+				edit, p.ID, attrEsc(p.From), attrEsc(p.To), attrEsc(p.Src), attrEsc(p.Dst), attrEsc(p.Service),
 				attrEsc(strings.ToLower(p.Action)), disabledFlag,
 				attrEsc(host), toggleAction, p.ID, toggleLabel,
 				attrEsc(host), p.ID,
 			)
-			searchTxt := strings.ToLower(fmt.Sprintf("%d %s %s %s %s %s %s %s", p.ID, p.From, p.To, p.Src, p.Dst, p.Service, p.Action, p.State))
+			searchTxt := strings.ToLower(fmt.Sprintf("%d %s %s %s %s %s %s %s", p.ID, p.From, p.To, p.SrcText(), p.DstText(), p.ServiceText(), p.Action, p.State))
 			rows.WriteString(fmt.Sprintf(
 				"<tr data-pol-row='%s'><td class=mono>%d</td><td>%s</td><td>%s</td><td class=mono>%s</td><td class=mono>%s</td><td class=mono>%s</td><td style='%s'>%s</td><td>%s</td><td style='white-space:nowrap'>%s</td></tr>",
-				attrEsc(searchTxt), p.ID, esc(p.From), esc(p.To), esc(p.Src), esc(p.Dst), esc(p.Service),
+				attrEsc(searchTxt), p.ID, esc(p.From), esc(p.To), esc(p.SrcText()), esc(p.DstText()), esc(p.ServiceText()),
 				actStyle, esc(p.Action), stateBadge, actions,
 			))
 		}

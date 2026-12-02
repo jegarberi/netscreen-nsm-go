@@ -9,8 +9,18 @@ import (
 
 func polKey(p screenos.Policy) [6]string {
 	return [6]string{strings.ToLower(strings.TrimSpace(p.From)), strings.ToLower(strings.TrimSpace(p.To)),
-		strings.ToLower(strings.TrimSpace(p.Src)), strings.ToLower(strings.TrimSpace(p.Dst)),
-		strings.ToLower(strings.TrimSpace(p.Service)), strings.ToLower(strings.TrimSpace(p.Action))}
+		memberKey(p.SrcList()), memberKey(p.DstList()), memberKey(p.ServiceList()),
+		strings.ToLower(strings.TrimSpace(p.Action))}
+}
+
+// memberKey is a policy's objects in a form that compares equal regardless of order.
+func memberKey(names []string) string {
+	k := make([]string, len(names))
+	for i, n := range names {
+		k[i] = strings.ToLower(strings.TrimSpace(n))
+	}
+	sort.Strings(k)
+	return strings.Join(k, "\x00")
 }
 
 // FindDuplicates returns groups of exact-duplicate policies (2+), each sorted by ID.
@@ -53,7 +63,7 @@ func FindOverlaps(pols []screenos.Policy) []Overlap {
 			if a.ID >= b.ID {
 				continue
 			}
-			if zspKey(a) != zspKey(b) {
+			if a.MultiMember() || b.MultiMember() || zspKey(a) != zspKey(b) {
 				continue
 			}
 			sa, da := strings.ToLower(a.Src), strings.ToLower(a.Dst)

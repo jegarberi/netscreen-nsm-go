@@ -38,7 +38,7 @@ func attrEsc(s string) string {
 }
 
 func polOpen(p screenos.Policy) string {
-	text := fmt.Sprintf("%d %s %s %s %s %s %s %s", p.ID, p.From, p.To, p.Src, p.Dst, p.Service, p.Action, p.State)
+	text := fmt.Sprintf("%d %s %s %s %s %s %s %s", p.ID, p.From, p.To, p.SrcText(), p.DstText(), p.ServiceText(), p.Action, p.State)
 	return fmt.Sprintf("<g class=pol data-action='%s' data-zones='%s %s' data-text='%s'>",
 		attrEsc(strings.ToLower(p.Action)), attrEsc(p.From), attrEsc(p.To), attrEsc(strings.ToLower(text)))
 }
@@ -89,7 +89,7 @@ func diagram(d *fw.DeviceData) string {
 		}
 		nx, ny := -dy/length, dx/length
 		cxp, cyp := mx+nx*off, my+ny*off
-		label := esc(fmt.Sprintf("#%d %s > %s %s %s", p.ID, p.Src, p.Dst, p.Service, p.Action))
+		label := esc(fmt.Sprintf("#%d %s > %s %s %s", p.ID, p.SrcText(), p.DstText(), p.ServiceText(), p.Action))
 		if a == b {
 			out.WriteString(fmt.Sprintf("<path d='M%.0f,%.0f C%.0f,%.0f %.0f,%.0f %.0f,%.0f' fill=none stroke='%s' stroke-width=2 marker-end='url(#m%s)'/>",
 				a[0], a[1]-30, a[0]+60, a[1]-80, a[0]-60, a[1]-80, a[0], a[1]-30, col, kind))
@@ -119,12 +119,12 @@ func policyTable(d *fw.DeviceData) string {
 		if strings.ToLower(p.Action) == "permit" {
 			col = "#16a34a"
 		}
-		text := fmt.Sprintf("%d %s %s %s %s %s %s %s", p.ID, p.From, p.To, p.Src, p.Dst, p.Service, p.Action, p.State)
+		text := fmt.Sprintf("%d %s %s %s %s %s %s %s", p.ID, p.From, p.To, p.SrcText(), p.DstText(), p.ServiceText(), p.Action, p.State)
 		rows.WriteString(fmt.Sprintf(
 			"<tr class=pol data-action='%s' data-zones='%s %s' data-text='%s'><td>%d</td><td>%s</td><td>%s</td>"+
 				"<td>%s</td><td>%s</td><td>%s</td><td style='color:%s'>%s</td><td>%s</td></tr>",
 			attrEsc(strings.ToLower(p.Action)), attrEsc(p.From), attrEsc(p.To), attrEsc(strings.ToLower(text)),
-			p.ID, esc(p.From), esc(p.To), esc(p.Src), esc(p.Dst), esc(p.Service), col, esc(p.Action), esc(p.State)))
+			p.ID, esc(p.From), esc(p.To), esc(p.SrcText()), esc(p.DstText()), esc(p.ServiceText()), col, esc(p.Action), esc(p.State)))
 	}
 	return "<table><thead><tr><th>ID</th><th>From</th><th>To</th><th>Source</th><th>Destination</th>" +
 		"<th>Service</th><th>Action</th><th>State</th></tr></thead><tbody>" + rows.String() + "</tbody></table>"
@@ -159,7 +159,7 @@ func auditSection(host string, pols []screenos.Policy) string {
 				removed = append(removed, fmt.Sprintf("#%d", p.ID))
 			}
 			b.WriteString(fmt.Sprintf("<li>keep #%d, remove %s &mdash; %s %s &gt; %s %s %s</li>",
-				g[0].ID, esc(strings.Join(removed, ", ")), esc(g[0].From), esc(g[0].Src), esc(g[0].To), esc(g[0].Dst), esc(g[0].Action)))
+				g[0].ID, esc(strings.Join(removed, ", ")), esc(g[0].From), esc(g[0].SrcText()), esc(g[0].To), esc(g[0].DstText()), esc(g[0].Action)))
 		}
 		b.WriteString("</ul>")
 		b.WriteString(fmt.Sprintf("<form method=post action=/policies/cleanup><input type=hidden name=host value='%s'>"+
@@ -169,7 +169,7 @@ func auditSection(host string, pols []screenos.Policy) string {
 		b.WriteString("<p class=muted>Overlapping (reported only, not changed):</p><ul>")
 		for _, ov := range res.Overlaps {
 			b.WriteString(fmt.Sprintf("<li>#%d (%s %s) is covered by #%d (%s %s)</li>",
-				ov.Specific.ID, esc(ov.Specific.Src), esc(ov.Specific.Dst), ov.Covering.ID, esc(ov.Covering.Src), esc(ov.Covering.Dst)))
+				ov.Specific.ID, esc(ov.Specific.SrcText()), esc(ov.Specific.DstText()), ov.Covering.ID, esc(ov.Covering.SrcText()), esc(ov.Covering.DstText())))
 		}
 		b.WriteString("</ul>")
 	}

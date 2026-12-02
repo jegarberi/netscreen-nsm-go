@@ -454,7 +454,7 @@ func MatchPolicies(pols []screenos.Policy, fromZone, toZone, action, text string
 			continue
 		}
 		if t := strings.TrimSpace(text); t != "" &&
-			!strings.Contains(strings.ToLower(p.Src+" "+p.Dst+" "+p.Service), strings.ToLower(t)) {
+			!strings.Contains(strings.ToLower(p.SrcText()+" "+p.DstText()+" "+p.ServiceText()), strings.ToLower(t)) {
 			continue
 		}
 		out = append(out, p)

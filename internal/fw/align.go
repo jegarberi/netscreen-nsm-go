@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -112,7 +113,8 @@ func LocalNames(ifaces []screenos.Interface, addrs []screenos.Address) map[strin
 }
 
 func isLocal(p screenos.Policy, local map[string]bool) bool {
-	return local[strings.ToLower(strings.TrimSpace(p.Src))] || local[strings.ToLower(strings.TrimSpace(p.Dst))]
+	isLoc := func(n string) bool { return local[strings.ToLower(strings.TrimSpace(n))] }
+	return slices.ContainsFunc(p.SrcList(), isLoc) || slices.ContainsFunc(p.DstList(), isLoc)
 }
 
 // DeviceAlign is the per-device input to the aligner.
@@ -225,7 +227,11 @@ func PlanAlignment(devices map[string]DeviceAlign) AlignResult {
 		}
 		why := map[string][]string{}
 		for h := range present {
-			if r := Blockers(devices[h].Details[ids[h]]); len(r) > 0 {
+			r := Blockers(devices[h].Details[ids[h]])
+			if present[h].MultiMember() { // a move recreates it with one 'set policy' line
+				r = append(r, "several source, destination or service objects")
+			}
+			if len(r) > 0 {
 				why[h] = r
 			}
 		}

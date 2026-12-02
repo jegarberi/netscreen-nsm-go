@@ -3,6 +3,7 @@ package fw
 import (
 	"net/netip"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -133,21 +134,23 @@ func Find(pols []screenos.Policy, svcs []screenos.Service, addrs []screenos.Addr
 	}
 	var out []screenos.Policy
 	for _, p := range pols {
-		if s := strings.TrimSpace(src); s != "" && !addrMatch(p.Src, p.From, s, byZoneName, byName) {
+		anyAddr := func(names []string, zone, filt string) bool {
+			return slices.ContainsFunc(names, func(n string) bool { return addrMatch(n, zone, filt, byZoneName, byName) })
+		}
+		if s := strings.TrimSpace(src); s != "" && !anyAddr(p.SrcList(), p.From, s) {
 			continue
 		}
-		if d := strings.TrimSpace(dst); d != "" && !addrMatch(p.Dst, p.To, d, byZoneName, byName) {
+		if d := strings.TrimSpace(dst); d != "" && !anyAddr(p.DstList(), p.To, d) {
 			continue
 		}
-		if pt := strings.TrimSpace(port); pt != "" {
-			name := strings.ToLower(p.Service)
+		if pt := strings.TrimSpace(port); pt != "" && !slices.ContainsFunc(p.ServiceList(), func(svc string) bool {
+			name := strings.ToLower(svc)
 			if svcIsName {
-				if name != strings.ToLower(pt) && name != "any" {
-					continue
-				}
-			} else if name != "any" && !svcOK[name] {
-				continue
+				return name == strings.ToLower(pt) || name == "any"
 			}
+			return name == "any" || svcOK[name]
+		}) {
+			continue
 		}
 		out = append(out, p)
 	}

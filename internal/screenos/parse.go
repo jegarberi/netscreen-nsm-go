@@ -12,10 +12,36 @@ type Interface struct {
 	Name, IP, Zone, MAC, VLAN, State string
 }
 
-// Policy is one row of 'get policy all'.
+// Policy is one row of 'get policy all'. Src, Dst and Service are the first
+// object of each; Srcs, Dsts and Services hold all of them when there are
+// several (from 'get config').
 type Policy struct {
 	ID                                         int
 	From, To, Src, Dst, Service, Action, State string
+	Srcs, Dsts, Services                       []string `json:",omitempty"`
+}
+
+func orFirst(all []string, first string) []string {
+	if len(all) > 0 {
+		return all
+	}
+	return []string{first}
+}
+
+// SrcList, DstList and ServiceList return every object of the policy.
+func (p Policy) SrcList() []string     { return orFirst(p.Srcs, p.Src) }
+func (p Policy) DstList() []string     { return orFirst(p.Dsts, p.Dst) }
+func (p Policy) ServiceList() []string { return orFirst(p.Services, p.Service) }
+
+// SrcText, DstText and ServiceText list every object for display.
+func (p Policy) SrcText() string     { return strings.Join(p.SrcList(), ", ") }
+func (p Policy) DstText() string     { return strings.Join(p.DstList(), ", ") }
+func (p Policy) ServiceText() string { return strings.Join(p.ServiceList(), ", ") }
+
+// MultiMember reports whether the policy has more than one source, destination
+// or service object; a single 'set policy' command cannot recreate it.
+func (p Policy) MultiMember() bool {
+	return len(p.SrcList()) > 1 || len(p.DstList()) > 1 || len(p.ServiceList()) > 1
 }
 
 // Address is one row of 'get address'.
@@ -221,7 +247,8 @@ func ParseCustomServiceNamesFromConfig(cfg string) map[string]bool {
 // configPolicy is one 'set policy id N ... from Z to Z src dst svc action' line.
 type configPolicy struct {
 	Policy
-	disabled bool
+	disabled         bool
+	srcs, dsts, svcs []string
 }
 
 // tokens splits a config line into words, keeping "quoted names" whole.
@@ -245,8 +272,24 @@ func tokens(line string) []string {
 // policiesFromConfig reads the policy lines of 'get config', in config order.
 func policiesFromConfig(cfg string) (order []int, byID map[int]*configPolicy) {
 	byID = map[int]*configPolicy{}
+	ctx := 0 // policy whose "set policy id N" sub-context is open
 	for _, raw := range strings.Split(cfg, "\n") {
 		tk := tokens(raw)
+		if len(tk) == 1 && tk[0] == "exit" {
+			ctx = 0
+			continue
+		}
+		if p := byID[ctx]; p != nil && len(tk) == 3 && tk[0] == "set" {
+			switch tk[1] { // more objects: set src-address "x" / dst-address / service
+			case "src-address":
+				p.srcs = append(p.srcs, tk[2])
+			case "dst-address":
+				p.dsts = append(p.dsts, tk[2])
+			case "service":
+				p.svcs = append(p.svcs, tk[2])
+			}
+			continue
+		}
 		if len(tk) < 4 || tk[0] != "set" || tk[1] != "policy" {
 			continue
 		}
@@ -262,6 +305,10 @@ func policiesFromConfig(cfg string) (order []int, byID map[int]*configPolicy) {
 			continue
 		}
 		rest := tk[i+2:]
+		if len(rest) == 0 {
+			ctx = id
+			continue
+		}
 		if len(rest) == 1 && rest[0] == "disable" {
 			if p := byID[id]; p != nil {
 				p.disabled = true
@@ -295,9 +342,9 @@ func policiesFromConfig(cfg string) (order []int, byID map[int]*configPolicy) {
 }
 
 // MergePolicyConfig replaces the names in 'get policy all' rows, which the CLI
-// cuts to fit its columns, with the full ones from 'get config'. Policies found
-// only in the config are added at the end. A policy with several source,
-// destination or service objects still shows only the first of each.
+// cuts to fit its columns, with the full ones from 'get config', including every
+// source, destination and service object. Policies found only in the config are
+// added at the end.
 func MergePolicyConfig(pols []Policy, cfg string) []Policy {
 	order, byID := policiesFromConfig(cfg)
 	if len(byID) == 0 {
@@ -311,6 +358,16 @@ func MergePolicyConfig(pols []Policy, cfg string) []Policy {
 			action = c.Action
 		}
 		p.From, p.To, p.Src, p.Dst, p.Service, p.Action = c.From, c.To, c.Src, c.Dst, c.Service, action
+		p.Srcs, p.Dsts, p.Services = nil, nil, nil
+		if len(c.srcs) > 0 {
+			p.Srcs = append([]string{c.Src}, c.srcs...)
+		}
+		if len(c.dsts) > 0 {
+			p.Dsts = append([]string{c.Dst}, c.dsts...)
+		}
+		if len(c.svcs) > 0 {
+			p.Services = append([]string{c.Service}, c.svcs...)
+		}
 		p.State = "enabled"
 		if c.disabled {
 			p.State = "disabled"

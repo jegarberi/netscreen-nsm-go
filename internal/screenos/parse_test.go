@@ -137,7 +137,10 @@ func TestMergePolicyConfig(t *testing.T) {
 set policy id 1 name "rule one" from "Trust" to "Untrust"  "lan-servers-production" "internet-proxy-pool" "HTTP-ALT-8080" nat src dip-id 4 permit log
 set policy id 1
 set src-address "second-src"
+set src-address "third src"
+set service "HTTPS"
 exit
+set src-address "not-in-a-policy"
 set policy id 3 from "Trust" to "Untrust"  "Web Pool" "Any" "HTTP" permit
 set policy id 3 disable
 set policy id 7 from "Untrust" to "Trust"  "Any" "vpn host" "ANY" tunnel vpn "to-hq" id 0x1 pair-policy 8
@@ -145,7 +148,8 @@ set policy global id 12 from "Global" to "Global"  "Any" "Any" "ANY" deny
 `
 	got := MergePolicyConfig(table, cfg)
 	want := []Policy{
-		{ID: 1, From: "Trust", To: "Untrust", Src: "lan-servers-production", Dst: "internet-proxy-pool", Service: "HTTP-ALT-8080", Action: "Permit", State: "enabled"},
+		{ID: 1, From: "Trust", To: "Untrust", Src: "lan-servers-production", Dst: "internet-proxy-pool", Service: "HTTP-ALT-8080", Action: "Permit", State: "enabled",
+			Srcs: []string{"lan-servers-production", "second-src", "third src"}, Services: []string{"HTTP-ALT-8080", "HTTPS"}},
 		{ID: 3, From: "Trust", To: "Untrust", Src: "Web Pool", Dst: "Any", Service: "HTTP", Action: "Permit", State: "disabled"},
 		{ID: 9, From: "Trust", To: "DMZ", Src: "Any", Dst: "Any", Service: "ANY", Action: "Deny", State: "enabled"},
 		{ID: 7, From: "Untrust", To: "Trust", Src: "Any", Dst: "vpn host", Service: "ANY", Action: "Tunnel", State: "enabled"},
