@@ -536,12 +536,20 @@ func ServeCSPWithConfig(conn net.Conn, cfg ServeConfig) {
 		cryptoSess *CryptoSession
 	)
 
+	// The interface poller writes from another goroutine; CBC chaining in Seal
+	// means sealing and writing must happen together, in order.
+	var writeMu sync.Mutex
 	sendTunnel := func(plain []byte) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
 		if cryptoSess != nil {
 			return csp.WriteFrame(conn, cryptoSess.Seal(plain))
 		}
 		return csp.WriteFrame(conn, plain)
 	}
+	done := make(chan struct{})
+	defer close(done)
+	polling := false
 
 	handleNth := func(plain []byte) error {
 		if len(plain) < 4 {
@@ -569,7 +577,11 @@ func ServeCSPWithConfig(conn net.Conn, cfg ServeConfig) {
 				summary := dec.Summary()
 				logf("    %s NthConn NSP %s", ip, summary)
 				Events.AddDecoded(ip, "nsp-msg", summary, dec.Details(payload))
-				recordInterfaceMetrics(ip, dec)
+				recordInterfaceMetrics(ip, m)
+				if h, ok := ParseNSRDHello(m); ok && !polling && InterfacePollInterval > 0 {
+					polling = true
+					go pollInterfaces(done, ip, h.Serial, h.NSPVersion, sendTunnel, logf)
+				}
 				var replies [][]byte
 				if cfg.OnNSP != nil {
 					if reply := cfg.OnNSP(ip, devID, m); len(reply) > 0 {

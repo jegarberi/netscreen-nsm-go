@@ -295,7 +295,7 @@ func safeDecodeRows(types []int, buf []byte, scalar bool) ([][]any, error) {
 		if scalar {
 			break
 		}
-		if len(rows) > 64 {
+		if len(rows) > 4096 {
 			break
 		}
 	}

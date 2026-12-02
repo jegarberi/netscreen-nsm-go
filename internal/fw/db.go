@@ -699,8 +699,12 @@ func (d *DB) DeleteNSMDeviceKey(deviceID string) {
 	d.exec(`DELETE FROM nsm_device_keys WHERE LOWER(device_id)=LOWER(?)`, strings.TrimSpace(deviceID))
 }
 
-// NSMMetricRetention is how long NSM metrics (alerts, drops, interface stats) are kept.
-const NSMMetricRetention = 30 * 24 * time.Hour
+// NSMMetricRetention is how long NSM metrics (alerts, drops) are kept;
+// interface counters, polled from every device, only InterfaceMetricRetention.
+const (
+	NSMMetricRetention       = 30 * 24 * time.Hour
+	InterfaceMetricRetention = 7 * 24 * time.Hour
+)
 
 // NSMMetric is one stored NSM device metric.
 type NSMMetric struct {
@@ -765,6 +769,8 @@ func (d *DB) flushMetrics() {
 		d.lastPrune = time.Now()
 		cutoff := float64(time.Now().Add(-NSMMetricRetention).UnixNano()) / 1e9
 		d.exec(`DELETE FROM nsm_metrics WHERE ts < ?`, cutoff)
+		cutoff = float64(time.Now().Add(-InterfaceMetricRetention).UnixNano()) / 1e9
+		d.exec(`DELETE FROM nsm_metrics WHERE kind = 'interface' AND ts < ?`, cutoff)
 	}
 }
 

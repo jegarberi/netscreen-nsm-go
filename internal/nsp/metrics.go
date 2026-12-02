@@ -1,7 +1,10 @@
 package nsp
 
 import (
+	"fmt"
+	"math/rand/v2"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -60,17 +63,113 @@ func recordLogMetric(ip string, l *DecodedLog) {
 		Severity: l.Severity, Summary: l.Summary()})
 }
 
-// recordInterfaceMetrics emits one metric per interface-statistics varbind in a
-// device NSP message. Only the decoded summary is kept; column names are not yet
-// mapped (see the schema in api_gen.go).
-func recordInterfaceMetrics(ip string, d *DecodedNSP) {
-	if d == nil {
+// OIDInterfaceStatsLong is OID_INTERFACE_STATS_ALL_LONG_EXT (11, 0, 11): get
+// takes the device serial, the reply has one row per interface.
+var OIDInterfaceStatsLong = OIDPack(11, 11, 0)
+
+// ifNames maps device IP to its interface index -> name, from OID_DEV_IF
+// (OIDDevIf) replies; the stats reply has no names.
+var ifNames sync.Map // string -> map[int]string
+
+// InterfacePollInterval is how often each connected firewall is asked for its
+// interface counters; 0 disables polling.
+var InterfacePollInterval = 15 * time.Minute
+
+// ifStatsCols names the reply columns after the serial and interface index.
+// ponytail: names are a best guess from the column types and ScreenOS's
+// "get counter statistics"; confirm against a captured reply on /nsm.
+var ifStatsCols = []string{"in_bytes", "out_bytes", "in_pkts", "out_pkts",
+	"c6", "c7", "c8", "c9", "c10", "time", "c12", "c13", "c14"}
+
+// BuildInterfaceStatsReq builds a GET_REQ taking only the device serial, for
+// OIDInterfaceStatsLong or OIDDevIf.
+func BuildInterfaceStatsReq(oid uint32, serial string, nspVersion int) []byte {
+	if nspVersion <= 0 {
+		nspVersion = 3
+	}
+	return Build(PDUGetReq, nextServerRequestID(), []Varbind{VBBytes(oid, encodeNSPString(serial))}, nspVersion, 0)
+}
+
+// pollInterfaces asks one device for its interface counters every
+// InterfacePollInterval until done is closed or a write fails. The first poll is
+// spread over a minute so hundreds of devices reconnecting at once don't all
+// answer together.
+func pollInterfaces(done <-chan struct{}, ip, serial string, nspVersion int, send func([]byte) error, logf LogFunc) {
+	wait := time.Duration(rand.Int64N(int64(time.Minute)))
+	for {
+		select {
+		case <-done:
+			return
+		case <-time.After(wait):
+		}
+		wait = InterfacePollInterval
+		// Names first, so the stats reply that follows can use them.
+		for _, oid := range []uint32{OIDDevIf, OIDInterfaceStatsLong} {
+			if err := send(WrapServerNthNSP(BuildInterfaceStatsReq(oid, serial, nspVersion))); err != nil {
+				logf("    %s interface stats poll: %v", ip, err)
+				return
+			}
+		}
+	}
+}
+
+// recordInterfaceMetrics emits interface metrics from a device NSP message: one
+// per interface for an OID_INTERFACE_STATS_ALL_LONG_EXT reply, or the decoded
+// summary for any other interface statistics varbind the device sends.
+func recordInterfaceMetrics(ip string, m *Message) {
+	if m == nil {
 		return
 	}
 	now := time.Now()
-	for _, vb := range d.Varbinds {
-		if strings.HasPrefix(vb.OIDName, "OID_INTERFACE_") && strings.Contains(vb.OIDName, "STATS") && vb.Summary != "" {
-			emitMetric(Metric{Time: now, IP: ip, Kind: "interface", Subject: vb.OIDName, Summary: vb.Summary})
+	for _, vb := range m.Varbinds {
+		if vb.OID == OIDDevIf && vb.Kind == tagStr && m.PDU != PDUGetReq {
+			// ponytail: assumes the first INT after the name is the index the stats
+			// reply uses; the stats summary keeps ifindex= so a mismatch shows.
+			if rows, _, ok := decodeVarbindRows(m.PDU, vb.OID, vb.Value); ok {
+				names := make(map[int]string, len(rows))
+				for _, row := range rows {
+					name, _ := row[1].([]byte)
+					if idx, ok := row[2].(int); ok && len(name) > 0 {
+						names[idx] = string(name)
+					}
+				}
+				ifNames.Store(ip, names)
+			}
+			continue
+		}
+		if vb.OID == OIDInterfaceStatsLong && vb.Kind == tagStr {
+			rows, cols, ok := decodeVarbindRows(m.PDU, vb.OID, vb.Value)
+			if !ok || len(cols) < 3 {
+				continue
+			}
+			names, _ := ifNames.Load(ip)
+			for _, row := range rows {
+				var b strings.Builder
+				fmt.Fprintf(&b, "ifindex=%v", row[1])
+				subject := fmt.Sprintf("ifindex %v", row[1])
+				if idx, ok := row[1].(int); ok && names != nil {
+					if n := names.(map[int]string)[idx]; n != "" {
+						subject = n
+					}
+				}
+				for i, v := range row[2:] {
+					b.WriteByte(' ')
+					name := fmt.Sprintf("c%d", i+3)
+					if i < len(ifStatsCols) {
+						name = ifStatsCols[i]
+					}
+					b.WriteString(name + "=" + formatTypedCol(cols[i+2], v))
+				}
+				emitMetric(Metric{Time: now, IP: ip, Kind: "interface",
+					Subject: subject, Summary: b.String()})
+			}
+			continue
+		}
+		name := OIDName(vb.OID)
+		if strings.HasPrefix(name, "OID_INTERFACE_") && strings.Contains(name, "STATS") {
+			if dv := decodeVarbind(m.PDU, vb); dv.Summary != "" {
+				emitMetric(Metric{Time: now, IP: ip, Kind: "interface", Subject: name, Summary: dv.Summary})
+			}
 		}
 	}
 }
