@@ -126,3 +126,35 @@ func TestScreenOSObjectAndPolicyBuilders(t *testing.T) {
 		t.Fatalf("SetPolicyEnabled(false) = %#v", got)
 	}
 }
+
+func TestMergePolicyConfig(t *testing.T) {
+	// The CLI table cuts long names and splits names that contain spaces.
+	table := ParsePolicies("" +
+		"   1  Trust  Untrust  lan-servers-~  internet-pr~  HTTP-ALT-80~  Permit enabled -----X\n" +
+		"   3  Trust  Untrust  Web Pool  Any  HTTP  Permit enabled -----X\n" +
+		"   9  Trust  DMZ  Any  Any  ANY  Deny enabled -----X\n")
+	cfg := `set address "Trust" "lan-servers-production" 10.1.0.0 255.255.0.0
+set policy id 1 name "rule one" from "Trust" to "Untrust"  "lan-servers-production" "internet-proxy-pool" "HTTP-ALT-8080" nat src dip-id 4 permit log
+set policy id 1
+set src-address "second-src"
+exit
+set policy id 3 from "Trust" to "Untrust"  "Web Pool" "Any" "HTTP" permit
+set policy id 3 disable
+set policy id 7 from "Untrust" to "Trust"  "Any" "vpn host" "ANY" tunnel vpn "to-hq" id 0x1 pair-policy 8
+set policy global id 12 from "Global" to "Global"  "Any" "Any" "ANY" deny
+`
+	got := MergePolicyConfig(table, cfg)
+	want := []Policy{
+		{ID: 1, From: "Trust", To: "Untrust", Src: "lan-servers-production", Dst: "internet-proxy-pool", Service: "HTTP-ALT-8080", Action: "Permit", State: "enabled"},
+		{ID: 3, From: "Trust", To: "Untrust", Src: "Web Pool", Dst: "Any", Service: "HTTP", Action: "Permit", State: "disabled"},
+		{ID: 9, From: "Trust", To: "DMZ", Src: "Any", Dst: "Any", Service: "ANY", Action: "Deny", State: "enabled"},
+		{ID: 7, From: "Untrust", To: "Trust", Src: "Any", Dst: "vpn host", Service: "ANY", Action: "Tunnel", State: "enabled"},
+		{ID: 12, From: "Global", To: "Global", Src: "Any", Dst: "Any", Service: "ANY", Action: "Deny", State: "enabled"},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("\n got: %+v\nwant: %+v", got, want)
+	}
+	if got := MergePolicyConfig(table, ""); !reflect.DeepEqual(got, table) {
+		t.Error("without a config the table rows must be kept as they are")
+	}
+}

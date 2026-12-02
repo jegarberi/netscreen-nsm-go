@@ -2,6 +2,7 @@ package screenos
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -212,6 +213,120 @@ func ParseCustomServiceNamesFromConfig(cfg string) map[string]bool {
 	for _, raw := range strings.Split(cfg, "\n") {
 		if m := reCfgCustomSvc.FindStringSubmatch(strings.TrimSpace(raw)); m != nil {
 			out[m[1]] = true
+		}
+	}
+	return out
+}
+
+// configPolicy is one 'set policy id N ... from Z to Z src dst svc action' line.
+type configPolicy struct {
+	Policy
+	disabled bool
+}
+
+// tokens splits a config line into words, keeping "quoted names" whole.
+func tokens(line string) []string {
+	var out []string
+	for line = strings.TrimSpace(line); line != ""; line = strings.TrimSpace(line) {
+		if line[0] == '"' {
+			if end := strings.IndexByte(line[1:], '"'); end >= 0 {
+				out = append(out, line[1:end+1])
+				line = line[end+2:]
+				continue
+			}
+		}
+		word, rest, _ := strings.Cut(line, " ")
+		out = append(out, word)
+		line = rest
+	}
+	return out
+}
+
+// policiesFromConfig reads the policy lines of 'get config', in config order.
+func policiesFromConfig(cfg string) (order []int, byID map[int]*configPolicy) {
+	byID = map[int]*configPolicy{}
+	for _, raw := range strings.Split(cfg, "\n") {
+		tk := tokens(raw)
+		if len(tk) < 4 || tk[0] != "set" || tk[1] != "policy" {
+			continue
+		}
+		i := 2
+		if tk[i] == "global" {
+			i++
+		}
+		if tk[i] != "id" || i+1 >= len(tk) {
+			continue
+		}
+		id, err := strconv.Atoi(tk[i+1])
+		if err != nil {
+			continue
+		}
+		rest := tk[i+2:]
+		if len(rest) == 1 && rest[0] == "disable" {
+			if p := byID[id]; p != nil {
+				p.disabled = true
+			}
+			continue
+		}
+		from := slices.Index(rest, "from")
+		if from < 0 || from+6 > len(rest) || rest[from+2] != "to" {
+			continue // "set policy id N" opening a sub-context, or another setting
+		}
+		p := &configPolicy{Policy: Policy{ID: id, From: rest[from+1], To: rest[from+3],
+			Src: rest[from+4], Dst: rest[from+5]}}
+		if from+6 < len(rest) {
+			p.Service = rest[from+6]
+		}
+		for _, w := range rest[from+7:] { // "nat src dip-id 4 permit", "tunnel vpn ..."
+			switch w {
+			case "permit", "deny", "reject", "tunnel":
+				p.Action = strings.ToUpper(w[:1]) + w[1:]
+			}
+			if p.Action != "" {
+				break
+			}
+		}
+		if byID[id] == nil {
+			order = append(order, id)
+		}
+		byID[id] = p
+	}
+	return order, byID
+}
+
+// MergePolicyConfig replaces the names in 'get policy all' rows, which the CLI
+// cuts to fit its columns, with the full ones from 'get config'. Policies found
+// only in the config are added at the end. A policy with several source,
+// destination or service objects still shows only the first of each.
+func MergePolicyConfig(pols []Policy, cfg string) []Policy {
+	order, byID := policiesFromConfig(cfg)
+	if len(byID) == 0 {
+		return pols
+	}
+	seen := map[int]bool{}
+	out := make([]Policy, 0, len(pols))
+	use := func(p Policy, c *configPolicy) Policy {
+		action := p.Action
+		if c.Action != "" {
+			action = c.Action
+		}
+		p.From, p.To, p.Src, p.Dst, p.Service, p.Action = c.From, c.To, c.Src, c.Dst, c.Service, action
+		p.State = "enabled"
+		if c.disabled {
+			p.State = "disabled"
+		}
+		return p
+	}
+	for _, p := range pols {
+		if c := byID[p.ID]; c != nil {
+			p = use(p, c)
+		}
+		seen[p.ID] = true
+		out = append(out, p)
+	}
+	for _, id := range order {
+		if !seen[id] {
+			out = append(out, use(Policy{ID: id}, byID[id]))
 		}
 	}
 	return out

@@ -39,13 +39,14 @@ func (o *Ops) ReadAll(host string) (*DeviceData, error) {
 	if d.Addresses, err = fw.Addresses(); err != nil {
 		return nil, err
 	}
-	if d.Policies, err = fw.Policies(); err != nil {
+	cfg, cerr := fw.Config()
+	if d.Policies, err = fw.PoliciesWithConfig(cfg); err != nil {
 		return nil, err
 	}
 	if d.Services, err = fw.Services(); err != nil {
 		return nil, err
 	}
-	if cfg, cerr := fw.Config(); cerr == nil {
+	if cerr == nil {
 		d.AddressGroups = screenos.ParseAddressGroupsFromConfig(cfg)
 		d.ServiceGroups = screenos.ParseServiceGroupsFromConfig(cfg)
 		customSvcs := screenos.ParseCustomServiceNamesFromConfig(cfg)

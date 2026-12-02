@@ -51,13 +51,19 @@ func (f *Firewall) Interfaces() ([]Interface, error) {
 	return ParseInterfaces(out), nil
 }
 
-// Policies reads and parses 'get policy all'.
+// Policies reads 'get policy all' with the full names from 'get config'.
 func (f *Firewall) Policies() ([]Policy, error) {
+	cfg, _ := f.Config() // without it the table's cut names are still better than nothing
+	return f.PoliciesWithConfig(cfg)
+}
+
+// PoliciesWithConfig is Policies for a caller that already read 'get config'.
+func (f *Firewall) PoliciesWithConfig(cfg string) ([]Policy, error) {
 	out, err := f.c.Run("get policy all")
 	if err != nil {
 		return nil, err
 	}
-	return ParsePolicies(out), nil
+	return MergePolicyConfig(ParsePolicies(out), cfg), nil
 }
 
 // Addresses reads and parses 'get address'.
