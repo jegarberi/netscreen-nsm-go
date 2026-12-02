@@ -206,7 +206,7 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 	case path == "/nsm/events":
 		s.handleNSMEvents(w, r)
 	case path == "/metrics":
-		send(w, 200, s.metricsPage(q.Get("host"), q.Get("kind")))
+		send(w, 200, s.metricsPage(q.Get("host"), q.Get("kind"), q.Get("range")))
 	case path == "/help":
 		send(w, 200, s.helpPage())
 	case path == "/examples":

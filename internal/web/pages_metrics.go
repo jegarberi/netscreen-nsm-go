@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 )
 
 var metricKinds = []struct{ Val, Label string }{
@@ -18,7 +19,7 @@ var metricKinds = []struct{ Val, Label string }{
 // metricsPage lists stored NSM metrics (last 30 days), optionally filtered to one
 // firewall. A firewall maps to its paired NSM devices by serial or IP, the same
 // rule the NSM tab uses.
-func (s *Server) metricsPage(host, kind string) string {
+func (s *Server) metricsPage(host, kind, rng string) string {
 	paired := s.pairedNSMDevices()
 
 	// Each paired device's IP maps to the firewall it matches, for the Firewall column.
@@ -50,6 +51,12 @@ func (s *Server) metricsPage(host, kind string) string {
 		if len(ips) == 0 {
 			note = "<p class=muted>No paired NSM device matches this firewall, so it has no metrics yet.</p>"
 		}
+	}
+	chart := ""
+	if kind == "interface" && host != "" && len(ips) > 0 {
+		chart = s.interfaceChartsFor(ips, rng, time.Now())
+	} else if kind == "interface" && host == "" {
+		note += "<p class=muted>Pick a firewall to chart its interfaces.</p>"
 	}
 	metrics := s.db.NSMMetrics(ips, kind, 500)
 
@@ -92,13 +99,13 @@ func (s *Server) metricsPage(host, kind string) string {
 		kindOpts.WriteString(fmt.Sprintf("<option value='%s'%s>%s</option>", k.Val, sel, k.Label))
 	}
 	filterBar := fmt.Sprintf(
-		"<form method=get action=/metrics class=filters>"+
+		"<form id=mf method=get action=/metrics class=filters>"+
 			"<label>Firewall <select name=host onchange='this.form.requestSubmit()'>%s</select></label>"+
 			"<label>Kind <select name=kind onchange='this.form.requestSubmit()'>%s</select></label>"+
 			"<button type=submit class='btn primary'>Filter</button></form>",
 		hostOpts.String(), kindOpts.String())
 
-	body := "<section class=card><header><h2>NSM metrics</h2><span class=muted>kept 30 days, newest first, up to 500</span></header>" +
-		"<div class=body>" + filterBar + note + table + "</div></section>"
+	body := "<section class=card><header><h2>NSM metrics</h2><span class=muted>kept 30 days (interfaces 7), newest first, up to 500</span></header>" +
+		"<div class=body>" + filterBar + note + chart + table + "</div></section>"
 	return s.shell("NSM metrics", body, "metrics", "", "")
 }

@@ -79,6 +79,7 @@ type DB struct {
 	metricMu    sync.Mutex
 	metrics     []NSMMetric
 	metricsLost int
+	ifLast      map[string]ifCounter // last interface counters, guarded by mu
 	stop        chan struct{}
 	stopOnce    sync.Once
 	flusher     sync.WaitGroup
@@ -110,7 +111,7 @@ func OpenDB(path string) (*DB, error) {
 			return nil, err
 		}
 	}
-	if _, err := d.Exec(schema); err != nil {
+	if _, err := d.Exec(schema + ";" + ifRRASchema); err != nil {
 		d.Close()
 		return nil, err
 	}
@@ -771,6 +772,9 @@ func (d *DB) flushMetrics() {
 		d.exec(`DELETE FROM nsm_metrics WHERE ts < ?`, cutoff)
 		cutoff = float64(time.Now().Add(-InterfaceMetricRetention).UnixNano()) / 1e9
 		d.exec(`DELETE FROM nsm_metrics WHERE kind = 'interface' AND ts < ?`, cutoff)
+		for _, a := range IfArchives {
+			d.exec(`DELETE FROM if_rra WHERE step = ? AND ts < ?`, int64(a.Step.Seconds()), time.Now().Add(-a.Keep).Unix())
+		}
 	}
 }
 
@@ -786,9 +790,27 @@ func (d *DB) insertMetrics(batch []NSMMetric) error {
 		return err
 	}
 	defer st.Close()
+	rra, err := tx.Prepare(`INSERT INTO if_rra (ip,iface,step,ts,n,in_avg,out_avg,in_max,out_max) VALUES (?,?,?,?,1,?,?,?,?)
+		ON CONFLICT DO UPDATE SET in_avg = (in_avg*n + excluded.in_avg)/(n+1), out_avg = (out_avg*n + excluded.out_avg)/(n+1),
+		in_max = max(in_max, excluded.in_max), out_max = max(out_max, excluded.out_max), n = n+1`)
+	if err != nil {
+		return err
+	}
+	defer rra.Close()
 	for _, m := range batch {
 		if _, err := st.Exec(float64(m.Time.UnixNano())/1e9, m.IP, m.Kind, m.Subject, m.Severity, m.Summary); err != nil {
 			return err
+		}
+		if m.Kind != "interface" {
+			continue
+		}
+		if r, ok := d.ifRate(m); ok {
+			for _, a := range IfArchives {
+				step := int64(a.Step.Seconds())
+				if _, err := rra.Exec(r.IP, r.Iface, step, r.Time.Unix()/step*step, r.In, r.Out, r.InMax, r.OutMax); err != nil {
+					return err
+				}
+			}
 		}
 	}
 	return tx.Commit()
