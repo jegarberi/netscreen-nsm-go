@@ -3,6 +3,7 @@ package nsp
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestInterfaceStatsPoll(t *testing.T) {
@@ -62,4 +63,32 @@ func must(t *testing.T, b []byte) *Message {
 		t.Fatal(err)
 	}
 	return m
+}
+
+func TestPollInterfacesNow(t *testing.T) {
+	if PollInterfacesNow("10.9.9.9") {
+		t.Fatal("unknown device reported as polled")
+	}
+	sent := make(chan []byte, 4)
+	done := make(chan struct{})
+	exited := make(chan struct{})
+	go func() {
+		pollInterfaces(done, "10.9.9.9", "0162012345678901", 3, func(b []byte) error { sent <- b; return nil }, func(string, ...any) {})
+		close(exited)
+	}()
+	for !PollInterfacesNow("10.9.9.9") { // wait for the poller to register
+		time.Sleep(time.Millisecond)
+	}
+	for range 2 { // OID_DEV_IF then the stats request
+		select {
+		case <-sent:
+		case <-time.After(2 * time.Second):
+			t.Fatal("poke did not poll")
+		}
+	}
+	close(done)
+	<-exited
+	if PollInterfacesNow("10.9.9.9") {
+		t.Fatal("closed session still registered")
+	}
 }

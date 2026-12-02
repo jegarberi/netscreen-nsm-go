@@ -8,8 +8,10 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"juniper/internal/fw"
+	"juniper/internal/nsp"
 )
 
 // qesc escapes a value for use inside a URL query string (hrefs and redirects).
@@ -206,7 +208,7 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 	case path == "/nsm/events":
 		s.handleNSMEvents(w, r)
 	case path == "/metrics":
-		send(w, 200, s.metricsPage(q.Get("host"), q.Get("kind"), q.Get("range")))
+		send(w, 200, s.metricsPage(q.Get("host"), q.Get("kind"), q.Get("range"), pollFlash(q.Get("polled"))))
 	case path == "/help":
 		send(w, 200, s.helpPage())
 	case path == "/examples":
@@ -310,6 +312,21 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		http.Redirect(w, r, "/?task="+qesc(task.ID)+"#operations", http.StatusSeeOther)
+	case "/metrics/poll":
+		host := r.FormValue("host")
+		n := 0
+		for _, ip := range s.firewallNSMIPs(host, s.pairedNSMDevices()) {
+			if nsp.PollInterfacesNow(ip) {
+				n++
+			}
+		}
+		if n > 0 {
+			// ponytail: a fixed wait for the reply (usually under a second, plus the
+			// 1 s metric flush); a live update would need the page to poll.
+			time.Sleep(2500 * time.Millisecond)
+		}
+		http.Redirect(w, r, fmt.Sprintf("/metrics?host=%s&kind=interface&range=%s&polled=%d",
+			qesc(host), qesc(r.FormValue("range")), n), http.StatusSeeOther)
 	case "/device/refresh":
 		host := strings.TrimSpace(r.FormValue("host"))
 		retURL, kind := "/device?host="+qesc(host), "device_refresh"
@@ -481,4 +498,15 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 func atoi64(s string) int64 {
 	n, _ := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
 	return n
+}
+
+// pollFlash is the notice after "Poll now"; polled is how many devices were asked.
+func pollFlash(polled string) string {
+	switch polled {
+	case "":
+		return ""
+	case "0":
+		return "<p><span class='badge warn'>This firewall is not connected to NSM right now, so it can't be polled.</span></p>"
+	}
+	return "<p><span class='badge ok'>Polled. A new point needs an earlier poll of the same interface; if the chart hasn't changed, reload in a few seconds.</span></p>"
 }

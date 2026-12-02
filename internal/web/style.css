@@ -131,3 +131,4 @@ background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6
 .ifranges{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
 .ifchart path{fill:none;stroke-width:2;stroke-linejoin:round}
 .ifchart path.s1{stroke:var(--s1)}.ifchart path.s2{stroke:var(--s2)}
+.ifpoll{margin-left:auto}

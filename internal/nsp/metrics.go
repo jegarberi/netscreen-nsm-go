@@ -95,12 +95,16 @@ func BuildInterfaceStatsReq(oid uint32, serial string, nspVersion int) []byte {
 // spread over a minute so hundreds of devices reconnecting at once don't all
 // answer together.
 func pollInterfaces(done <-chan struct{}, ip, serial string, nspVersion int, send func([]byte) error, logf LogFunc) {
+	poke := make(chan struct{}, 1)
+	pollers.Store(ip, poke)
+	defer pollers.CompareAndDelete(ip, poke)
 	wait := time.Duration(rand.Int64N(int64(time.Minute)))
 	for {
 		select {
 		case <-done:
 			return
 		case <-time.After(wait):
+		case <-poke:
 		}
 		wait = InterfacePollInterval
 		// Names first, so the stats reply that follows can use them.
@@ -111,6 +115,22 @@ func pollInterfaces(done <-chan struct{}, ip, serial string, nspVersion int, sen
 			}
 		}
 	}
+}
+
+// pollers maps device IP to the poke channel of its running interface poller.
+var pollers sync.Map // string -> chan struct{}
+
+// PollInterfacesNow makes the device at ip poll its interfaces now instead of
+// at its next interval. It reports whether that device is connected.
+func PollInterfacesNow(ip string) bool {
+	v, ok := pollers.Load(ip)
+	if ok {
+		select {
+		case v.(chan struct{}) <- struct{}{}:
+		default: // a poll is already pending
+		}
+	}
+	return ok
 }
 
 // recordInterfaceMetrics emits interface metrics from a device NSP message: one

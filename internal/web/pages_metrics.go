@@ -19,7 +19,7 @@ var metricKinds = []struct{ Val, Label string }{
 // metricsPage lists stored NSM metrics (last 30 days), optionally filtered to one
 // firewall. A firewall maps to its paired NSM devices by serial or IP, the same
 // rule the NSM tab uses.
-func (s *Server) metricsPage(host, kind, rng string) string {
+func (s *Server) metricsPage(host, kind, rng, flash string) string {
 	paired := s.pairedNSMDevices()
 
 	// Each paired device's IP maps to the firewall it matches, for the Firewall column.
@@ -39,22 +39,14 @@ func (s *Server) metricsPage(host, kind, rng string) string {
 	var ips []string
 	note := ""
 	if host != "" {
-		ips = []string{}
-		serial := s.firewallSerial(host)
-		seen := make(map[string]bool)
-		for _, d := range paired {
-			if d.IP != "" && !seen[d.IP] && s.nsmMatchesFirewall(host, serial, d) {
-				seen[d.IP] = true
-				ips = append(ips, d.IP)
-			}
-		}
+		ips = s.firewallNSMIPs(host, paired)
 		if len(ips) == 0 {
 			note = "<p class=muted>No paired NSM device matches this firewall, so it has no metrics yet.</p>"
 		}
 	}
 	chart := ""
 	if kind == "interface" && host != "" && len(ips) > 0 {
-		chart = s.interfaceChartsFor(ips, rng, time.Now())
+		chart = s.interfaceChartsFor(host, ips, rng, time.Now())
 	} else if kind == "interface" && host == "" {
 		note += "<p class=muted>Pick a firewall to chart its interfaces.</p>"
 	}
@@ -106,6 +98,20 @@ func (s *Server) metricsPage(host, kind, rng string) string {
 		hostOpts.String(), kindOpts.String())
 
 	body := "<section class=card><header><h2>NSM metrics</h2><span class=muted>kept 30 days (interfaces 7), newest first, up to 500</span></header>" +
-		"<div class=body>" + filterBar + note + chart + table + "</div></section>"
+		"<div class=body>" + filterBar + flash + note + chart + table + "</div></section>"
 	return s.shell("NSM metrics", body, "metrics", "", "")
+}
+
+// firewallNSMIPs returns the IPs of the paired NSM devices that match host.
+func (s *Server) firewallNSMIPs(host string, paired []pairedNSMRow) []string {
+	ips := []string{}
+	serial := s.firewallSerial(host)
+	seen := make(map[string]bool)
+	for _, d := range paired {
+		if d.IP != "" && !seen[d.IP] && s.nsmMatchesFirewall(host, serial, d) {
+			seen[d.IP] = true
+			ips = append(ips, d.IP)
+		}
+	}
+	return ips
 }

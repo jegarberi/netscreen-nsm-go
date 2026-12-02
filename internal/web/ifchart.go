@@ -18,8 +18,8 @@ var ifRanges = []struct {
 	Window     time.Duration
 	Step       time.Duration // archive step; 0 = raw polls
 }{
-	{"day", "Day", 24 * time.Hour, 0},
-	{"week", "Week", 7 * 24 * time.Hour, 0},
+	{"day", "24 h", 24 * time.Hour, 0},
+	{"week", "7 days", 7 * 24 * time.Hour, 0},
 	{"month", "Month", 31 * 24 * time.Hour, time.Hour},
 	{"year", "Year", 366 * 24 * time.Hour, 24 * time.Hour},
 	{"10y", "10 years", 3653 * 24 * time.Hour, 24 * time.Hour},
@@ -125,7 +125,7 @@ func interfaceCharts(rates []fw.IfRate, now time.Time, window, step time.Duratio
 		ips[k[0]] = true
 	}
 	if len(keys) == 0 {
-		return "<p class=muted>No interface traffic recorded in this range yet. Day and week need two polls of an interface; " +
+		return "<p class=muted>No interface traffic recorded in this range yet. 24 h and 7 days need two polls of an interface; " +
 			"month, year and 10 years fill in as hourly and daily averages build up.</p>"
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i][1]+keys[i][0] < keys[j][1]+keys[j][0] })
@@ -202,7 +202,7 @@ func interfaceCharts(rates []fw.IfRate, now time.Time, window, step time.Duratio
 }
 
 // interfaceChartsFor loads the range's data for some device IPs and renders it.
-func (s *Server) interfaceChartsFor(ips []string, rng string, now time.Time) string {
+func (s *Server) interfaceChartsFor(host string, ips []string, rng string, now time.Time) string {
 	r := ifRanges[0]
 	for _, c := range ifRanges {
 		if c.Val == rng {
@@ -226,5 +226,8 @@ func (s *Server) interfaceChartsFor(ips []string, rng string, now time.Time) str
 	} else {
 		rates = s.db.IfRRA(ips, step, now.Add(-r.Window))
 	}
-	return "<div class=ifranges>" + opts.String() + "</div>" + interfaceCharts(rates, now, r.Window, step)
+	poll := fmt.Sprintf("<form method=post action=/metrics/poll class=ifpoll><input type=hidden name=host value='%s'>"+
+		"<input type=hidden name=range value='%s'><button type=submit class=btn title='Ask the firewall for its interface counters now'>Poll now</button></form>",
+		attrEsc(host), r.Val)
+	return "<div class=ifranges>" + opts.String() + poll + "</div>" + interfaceCharts(rates, now, r.Window, step)
 }
