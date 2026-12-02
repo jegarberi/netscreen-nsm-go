@@ -201,7 +201,7 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 		}
 		send(w, 200, s.findPage(host, q.Get("src"), q.Get("dst"), q.Get("port"), strings.TrimSpace(q.Get("task")), hosts))
 	case path == "/device":
-		send(w, 200, s.devicePage(q.Get("host"), hosts, "", strings.TrimSpace(q.Get("task"))))
+		send(w, 200, s.devicePage(q.Get("host"), hosts, "", strings.TrimSpace(q.Get("task")), q.Get("range"), q.Get("polled")))
 	case path == "/nsm":
 		pauseParam := q.Get("pause")
 		send(w, 200, s.nsmPage(q.Get("host"), q.Get("kind"), q.Get("q"), pauseParam, strings.TrimSpace(q.Get("task"))))
@@ -325,8 +325,11 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 			// 1 s metric flush); a live update would need the page to poll.
 			time.Sleep(2500 * time.Millisecond)
 		}
-		http.Redirect(w, r, fmt.Sprintf("/metrics?host=%s&kind=interface&range=%s&polled=%d",
-			qesc(host), qesc(r.FormValue("range")), n), http.StatusSeeOther)
+		back := "/metrics?host=" + qesc(host) + "&kind=interface"
+		if r.FormValue("from") == "device" {
+			back = "/device?host=" + qesc(host)
+		}
+		http.Redirect(w, r, fmt.Sprintf("%s&range=%s&polled=%d", back, qesc(r.FormValue("range")), n), http.StatusSeeOther)
 	case "/device/refresh":
 		host := strings.TrimSpace(r.FormValue("host"))
 		retURL, kind := "/device?host="+qesc(host), "device_refresh"
@@ -343,7 +346,7 @@ func (s *Server) doPost(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			w.Header().Set("HX-Push-Url", "/device?host="+qesc(host))
-			send(w, 200, s.devicePage(host, s.reg.Hosts(), "fetch failed: "+err.Error(), ""))
+			send(w, 200, s.devicePage(host, s.reg.Hosts(), "fetch failed: "+err.Error(), "", "", ""))
 			return
 		}
 		if wantsJSON(r) {

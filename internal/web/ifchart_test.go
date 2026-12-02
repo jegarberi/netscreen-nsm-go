@@ -49,3 +49,22 @@ func TestDownsampleKeepsPeak(t *testing.T) {
 		t.Fatalf("%+v", d)
 	}
 }
+
+func TestInterfaceChartsForLinks(t *testing.T) {
+	db, err := fw.OpenDB(t.TempDir() + "/t.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	s := &Server{db: db}
+	html := s.interfaceChartsFor("fw1", []string{"10.0.0.1"}, "month", "/device?host=fw1", "device", time.Now())
+	for _, want := range []string{
+		"<a href='/device?host=fw1&amp;range=day' class='btn'>24 h</a>",
+		"<a href='/device?host=fw1&amp;range=month' class='btn primary'>Month</a>",
+		"name=range value='month'", "name=from value='device'",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("missing %q in %s", want, html)
+		}
+	}
+}

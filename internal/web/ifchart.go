@@ -202,7 +202,9 @@ func interfaceCharts(rates []fw.IfRate, now time.Time, window, step time.Duratio
 }
 
 // interfaceChartsFor loads the range's data for some device IPs and renders it.
-func (s *Server) interfaceChartsFor(host string, ips []string, rng string, now time.Time) string {
+// The range buttons link to base + "&range=..."; from tells /metrics/poll which
+// page to return to.
+func (s *Server) interfaceChartsFor(host string, ips []string, rng, base, from string, now time.Time) string {
 	r := ifRanges[0]
 	for _, c := range ifRanges {
 		if c.Val == rng {
@@ -215,7 +217,7 @@ func (s *Server) interfaceChartsFor(host string, ips []string, rng string, now t
 		if c.Val == r.Val {
 			cls = "btn primary"
 		}
-		fmt.Fprintf(&opts, "<button type=submit form=mf name=range value='%s' class='%s'>%s</button>", c.Val, cls, c.Label)
+		fmt.Fprintf(&opts, "<a href='%s&amp;range=%s' class='%s'>%s</a>", attrEsc(base), c.Val, cls, c.Label)
 	}
 	var rates []fw.IfRate
 	step := r.Step
@@ -227,7 +229,7 @@ func (s *Server) interfaceChartsFor(host string, ips []string, rng string, now t
 		rates = s.db.IfRRA(ips, step, now.Add(-r.Window))
 	}
 	poll := fmt.Sprintf("<form method=post action=/metrics/poll class=ifpoll><input type=hidden name=host value='%s'>"+
-		"<input type=hidden name=range value='%s'><button type=submit class=btn title='Ask the firewall for its interface counters now'>Poll now</button></form>",
-		attrEsc(host), r.Val)
+		"<input type=hidden name=range value='%s'><input type=hidden name=from value='%s'><button type=submit class=btn title='Ask the firewall for its interface counters now'>Poll now</button></form>",
+		attrEsc(host), r.Val, attrEsc(from))
 	return "<div class=ifranges>" + opts.String() + poll + "</div>" + interfaceCharts(rates, now, r.Window, step)
 }

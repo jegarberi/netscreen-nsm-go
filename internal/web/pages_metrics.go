@@ -46,7 +46,7 @@ func (s *Server) metricsPage(host, kind, rng, flash string) string {
 	}
 	chart := ""
 	if kind == "interface" && host != "" && len(ips) > 0 {
-		chart = s.interfaceChartsFor(host, ips, rng, time.Now())
+		chart = s.interfaceChartsFor(host, ips, rng, "/metrics?host="+qesc(host)+"&kind=interface", "metrics", time.Now())
 	} else if kind == "interface" && host == "" {
 		note += "<p class=muted>Pick a firewall to chart its interfaces.</p>"
 	}
@@ -91,7 +91,7 @@ func (s *Server) metricsPage(host, kind, rng, flash string) string {
 		kindOpts.WriteString(fmt.Sprintf("<option value='%s'%s>%s</option>", k.Val, sel, k.Label))
 	}
 	filterBar := fmt.Sprintf(
-		"<form id=mf method=get action=/metrics class=filters>"+
+		"<form method=get action=/metrics class=filters>"+
 			"<label>Firewall <select name=host onchange='this.form.requestSubmit()'>%s</select></label>"+
 			"<label>Kind <select name=kind onchange='this.form.requestSubmit()'>%s</select></label>"+
 			"<button type=submit class='btn primary'>Filter</button></form>",

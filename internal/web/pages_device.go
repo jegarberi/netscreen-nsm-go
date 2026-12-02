@@ -205,7 +205,7 @@ func statusHTML(host string, reach fw.Reach, snap *fw.Snapshot) string {
 }
 
 // devicePage is the device overview (fw_device.page).
-func (s *Server) devicePage(host string, hosts []string, banner, taskID string) string {
+func (s *Server) devicePage(host string, hosts []string, banner, taskID, rng, polled string) string {
 	var picker strings.Builder
 	picker.WriteString("<form method=get action=/device class=row style='gap:8px'><select name=host onchange='this.form.requestSubmit()'>")
 	picker.WriteString("<option value=''>choose a firewall</option>")
@@ -244,6 +244,11 @@ func (s *Server) devicePage(host string, hosts []string, banner, taskID string) 
 		}
 		snap := s.db.LatestSnapshot(host)
 		body += statusHTML(host, reach, snap)
+		if ips := s.firewallNSMIPs(host, s.pairedNSMDevices()); len(ips) > 0 {
+			body += "<section class=card><header><h2>Interface throughput</h2>" +
+				"<a href='/metrics?host=" + qesc(host) + "&amp;kind=interface' class=muted>raw counters on Metrics</a></header><div class=body>" +
+				s.interfaceChartsFor(host, ips, rng, "/device?host="+qesc(host), "device", time.Now()) + "</div></section>"
+		}
 		if snap != nil && snap.Data != nil {
 			body += deviceBody(host, snap.Data)
 		} else {
