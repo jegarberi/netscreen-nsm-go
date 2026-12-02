@@ -162,3 +162,13 @@ set policy global id 12 from "Global" to "Global"  "Any" "Any" "ANY" deny
 		t.Error("without a config the table rows must be kept as they are")
 	}
 }
+
+func TestPolicyMembers(t *testing.T) {
+	if got := PolicyMembers(5, nil, nil, nil); got != nil {
+		t.Errorf("no extra objects, no sub-context: %v", got)
+	}
+	want := []string{`set policy id 5`, `set src-address "b"`, `set src-address "web pool"`, `set service "SSH"`, `exit`}
+	if got := PolicyMembers(5, []string{"b", "web pool"}, nil, []string{"SSH"}); !reflect.DeepEqual(got, want) {
+		t.Errorf("\n got: %q\nwant: %q", got, want)
+	}
+}

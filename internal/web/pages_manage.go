@@ -606,9 +606,9 @@ func (s *Server) managePoliciesPanel(host string, data *fw.DeviceData) string {
 			"<label>Name <input id=pol-name name=pol_name placeholder='optional' style='width:140px'></label>"+
 			"<label>From <input id=pol-from name=from_zone list=dl-zones value=Trust required style='width:115px'></label>"+
 			"<label>To <input id=pol-to name=to_zone list=dl-zones value=Untrust required style='width:115px'></label>"+
-			"<label>Source <input id=pol-src name=src list=dl-addrs value=Any required style='width:145px'></label>"+
-			"<label>Destination <input id=pol-dst name=dst list=dl-addrs value=Any required style='width:145px'></label>"+
-			"<label>Service <input id=pol-svc name=service list=dl-svcs value=ANY required style='width:140px'></label>"+
+			"<label>Source <input id=pol-src name=src list=dl-addrs value=Any required style='width:180px' title='Several names: separate with commas'></label>"+
+			"<label>Destination <input id=pol-dst name=dst list=dl-addrs value=Any required style='width:180px' title='Several names: separate with commas'></label>"+
+			"<label>Service <input id=pol-svc name=service list=dl-svcs value=ANY required style='width:180px' title='Several names: separate with commas'></label>"+
 			"<label>Action <select id=pol-act name=pol_action>"+
 			"<option value=permit>permit</option><option value=deny>deny</option>"+
 			"<option value=reject>reject</option><option value=tunnel>tunnel</option>"+
@@ -617,6 +617,7 @@ func (s *Server) managePoliciesPanel(host string, data *fw.DeviceData) string {
 			"<label id=pol-top-wrap><input id=pol-top type=checkbox name=position value=top> top</label>"+
 			"<label><input id=pol-disabled type=checkbox name=disabled value=1> disabled</label>"+
 			"</div>"+
+			"<p class=muted style='margin:6px 0 0'>Several sources, destinations or services: separate them with commas (a new policy then needs an ID).</p>"+
 			"<div class=row style='margin-top:8px;gap:8px'>"+
 			"<button class='btn primary' type=submit name=mode value=stage id=pol-stage-btn>Stage create</button>"+
 			"<button class=btn type=submit name=mode value=push id=pol-push-btn>Push now</button>"+
@@ -648,12 +649,8 @@ func (s *Server) managePoliciesPanel(host string, data *fw.DeviceData) string {
 			if !enabled {
 				disabledFlag = "1"
 			}
-			edit := "<button type=button class=btn data-edit-pol"
-			if p.MultiMember() { // modify recreates the policy with one object of each
-				edit = "<button type=button class=btn disabled title='Several source, destination or service objects: edit this policy on the CLI'"
-			}
 			actions := fmt.Sprintf(
-				"%s data-id='%d' data-from='%s' data-to='%s' data-src='%s' data-dst='%s' data-svc='%s' data-act='%s' data-disabled='%s'>Edit</button> "+
+				"<button type=button class=btn data-edit-pol data-id='%d' data-from='%s' data-to='%s' data-src='%s' data-dst='%s' data-svc='%s' data-act='%s' data-disabled='%s'>Edit</button> "+
 					"<form method=post action=/manage/stage style='display:inline;margin:0'>"+
 					"<input type=hidden name=host value='%s'><input type=hidden name=tab value=policies>"+
 					"<input type=hidden name=action value='%s'><input type=hidden name=mode value=stage>"+
@@ -662,7 +659,7 @@ func (s *Server) managePoliciesPanel(host string, data *fw.DeviceData) string {
 					"<input type=hidden name=host value='%s'><input type=hidden name=tab value=policies>"+
 					"<input type=hidden name=action value=policy_delete><input type=hidden name=mode value=stage>"+
 					"<input type=hidden name=policy_id value='%d'><button class='btn danger' type=submit>Delete</button></form>",
-				edit, p.ID, attrEsc(p.From), attrEsc(p.To), attrEsc(p.Src), attrEsc(p.Dst), attrEsc(p.Service),
+				p.ID, attrEsc(p.From), attrEsc(p.To), attrEsc(p.SrcText()), attrEsc(p.DstText()), attrEsc(p.ServiceText()),
 				attrEsc(strings.ToLower(p.Action)), disabledFlag,
 				attrEsc(host), toggleAction, p.ID, toggleLabel,
 				attrEsc(host), p.ID,

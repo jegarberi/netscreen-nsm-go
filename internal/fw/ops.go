@@ -99,7 +99,20 @@ func atoiField(v, label string) (int, error) {
 	return n, nil
 }
 
-func (f Fields) policyArgs() (fromZone, toZone, src, dst, service, action string, log, top bool, err error) {
+// policyCommands creates a policy with every given object: the first of each on
+// the 'set policy' line, the rest in its sub-context, then the disable if asked.
+func policyCommands(id int, name, fz, tz string, srcs, dsts, svcs []string, action string, log, top, disabled bool) []string {
+	cmds := screenos.AddPolicyFull(id, name, fz, tz, srcs[0], dsts[0], svcs[0], action, log, top, false)
+	cmds = append(cmds, screenos.PolicyMembers(id, srcs[1:], dsts[1:], svcs[1:])...)
+	if disabled && id > 0 {
+		cmds = append(cmds, screenos.SetPolicyEnabled(id, false)...)
+	}
+	return cmds
+}
+
+// policyArgs reads the policy fields. Source, destination and service may each
+// list several objects separated by commas.
+func (f Fields) policyArgs() (fromZone, toZone string, srcs, dsts, services []string, action string, log, top bool, err error) {
 	if err = f.need("from_zone", "to_zone", "src", "dst", "service", "pol_action"); err != nil {
 		return
 	}
@@ -110,7 +123,12 @@ func (f Fields) policyArgs() (fromZone, toZone, src, dst, service, action string
 		err = verr("policy action must be permit, deny, reject or tunnel")
 		return
 	}
-	return f.get("from_zone"), f.get("to_zone"), f.get("src"), f.get("dst"), f.get("service"),
+	srcs, dsts, services = splitMembers(f["src"]), splitMembers(f["dst"]), splitMembers(f["service"])
+	if len(srcs) == 0 || len(dsts) == 0 || len(services) == 0 {
+		err = verr("source, destination and service each need at least one name")
+		return
+	}
+	return f.get("from_zone"), f.get("to_zone"), srcs, dsts, services,
 		action, f["log"] != "", f.get("position") == "top", nil
 }
 
@@ -273,7 +291,7 @@ func BuildCommands(action string, f Fields) ([]string, error) {
 		}
 		return screenos.DeleteServiceGroup(f.get("name")), nil
 	case "policy_add":
-		fz, tz, src, dst, svc, act, log, top, err := f.policyArgs()
+		fz, tz, srcs, dsts, svcs, act, log, top, err := f.policyArgs()
 		if err != nil {
 			return nil, err
 		}
@@ -289,7 +307,10 @@ func BuildCommands(action string, f Fields) ([]string, error) {
 		if f["disabled"] != "" && pid == 0 {
 			return nil, verr("specify a policy ID to create a policy in disabled state (or disable it after creation)")
 		}
-		return screenos.AddPolicyFull(pid, f.get("pol_name"), fz, tz, src, dst, svc, act, log, top, f["disabled"] != ""), nil
+		if pid == 0 && (len(srcs) > 1 || len(dsts) > 1 || len(svcs) > 1) {
+			return nil, verr("specify a policy ID to create a policy with several sources, destinations or services")
+		}
+		return policyCommands(pid, f.get("pol_name"), fz, tz, srcs, dsts, svcs, act, log, top, f["disabled"] != ""), nil
 	case "policy_modify":
 		if err := f.need("policy_id"); err != nil {
 			return nil, err
@@ -301,12 +322,12 @@ func BuildCommands(action string, f Fields) ([]string, error) {
 			}
 			return nil, err
 		}
-		fz, tz, src, dst, svc, act, log, _, err := f.policyArgs()
+		fz, tz, srcs, dsts, svcs, act, log, _, err := f.policyArgs()
 		if err != nil {
 			return nil, err
 		}
 		return append(screenos.DeletePolicy(pid),
-			screenos.AddPolicyFull(pid, f.get("pol_name"), fz, tz, src, dst, svc, act, log, false, f["disabled"] != "")...), nil
+			policyCommands(pid, f.get("pol_name"), fz, tz, srcs, dsts, svcs, act, log, false, f["disabled"] != "")...), nil
 	case "policy_enable", "policy_disable":
 		if err := f.need("policy_id"); err != nil {
 			return nil, err

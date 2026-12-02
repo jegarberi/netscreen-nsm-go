@@ -251,6 +251,25 @@ func CreatePolicyAtID(id int, fromZone, toZone, src, dst, service, action string
 	return AddPolicyFull(id, "", fromZone, toZone, src, dst, service, action, log, false, false)
 }
 
+// PolicyMembers builds the commands that add more source, destination and service
+// objects to policy id, beyond the first of each given in its 'set policy' line.
+// They run inside the policy's sub-context; its "exit" only leaves that context.
+func PolicyMembers(id int, srcs, dsts, svcs []string) []string {
+	var cmds []string
+	for _, l := range []struct {
+		kw    string
+		names []string
+	}{{"src-address", srcs}, {"dst-address", dsts}, {"service", svcs}} {
+		for _, n := range l.names {
+			cmds = append(cmds, fmt.Sprintf(`set %s "%s"`, l.kw, n))
+		}
+	}
+	if len(cmds) == 0 {
+		return nil
+	}
+	return append(append([]string{fmt.Sprintf("set policy id %d", id)}, cmds...), "exit")
+}
+
 // SetPolicyEnabled builds the command to enable or disable an existing policy.
 func SetPolicyEnabled(id int, enabled bool) []string {
 	if enabled {
