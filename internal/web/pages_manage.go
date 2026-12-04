@@ -171,7 +171,7 @@ func buildDatalist(id string, items []string) string {
 func (s *Server) managePage(host string, hosts []string, activeTab, msg, errMsg, cliOut, taskID string) string {
 	host = strings.TrimSpace(host)
 	switch activeTab {
-	case "addresses", "objects", "policies":
+	case "interfaces", "addresses", "objects", "policies":
 	default:
 		activeTab = "addresses"
 	}
@@ -316,22 +316,37 @@ func (s *Server) managePage(host string, hosts []string, activeTab, msg, errMsg,
 		polCount = len(data.Policies)
 	}
 
+	ifPanel := "<section class=card><p class=muted>No snapshot loaded yet. Click <b>Fetch live config</b> above to view this firewall's interfaces.</p></section>"
+	ifCount := 0
+	if data != nil {
+		ifCount = len(data.Interfaces)
+		var ir [][]string
+		for _, i := range data.Interfaces {
+			ip := i.IP
+			if ip == "0.0.0.0/0" {
+				ip = "unnumbered"
+			}
+			ir = append(ir, []string{i.Name, ip, i.Zone, i.MAC, i.VLAN, i.State})
+		}
+		ifPanel = devSection("Interfaces", devTable([]string{"Name", "IP/prefix", "Zone", "MAC", "VLAN", "State"}, ir), ifCount, true)
+	}
 	addrPanel := s.manageAddressesPanel(host, data)
 	objPanel := s.manageObjectsPanel(host, data, addrs, svcs)
 	polPanel := s.managePoliciesPanel(host, data)
 
 	tabs := fmt.Sprintf(
 		"<nav class=tabs>"+
+			"<button type=button data-mtab=interfaces>Interfaces <span class=count>%d</span></button>"+
 			"<button type=button data-mtab=addresses>Addresses <span class=count>%d</span></button>"+
 			"<button type=button data-mtab=objects>Objects (Services &amp; Groups) <span class=count>%d</span></button>"+
 			"<button type=button data-mtab=policies>Policies <span class=count>%d</span></button>"+
 			"</nav>",
-		addrCount, objCount, polCount,
+		ifCount, addrCount, objCount, polCount,
 	)
 
 	panelsHTML := fmt.Sprintf(
-		"%s<div data-mpanel=addresses>%s</div><div data-mpanel=objects>%s</div><div data-mpanel=policies>%s</div>",
-		tabs, addrPanel, objPanel, polPanel,
+		"%s<div data-mpanel=interfaces>%s</div><div data-mpanel=addresses>%s</div><div data-mpanel=objects>%s</div><div data-mpanel=policies>%s</div>",
+		tabs, ifPanel, addrPanel, objPanel, polPanel,
 	)
 
 	meta := fmt.Sprintf("%s &middot; %d staged", esc(host), len(staged))

@@ -2,6 +2,7 @@ package nsp
 
 import (
 	"bytes"
+	"encoding/binary"
 	"testing"
 )
 
@@ -100,5 +101,18 @@ func TestDateTimeConvert(t *testing.T) {
 	v, _, _ := DecodeValue(TDateTime, b, 0, true)
 	if v.(int) != ts {
 		t.Fatalf("got %d want %d", v, ts)
+	}
+}
+
+func TestParseTruncatedVarbindNoPanic(t *testing.T) {
+	msg := Build(PDUGetRes, 1, []Varbind{VBBytes(0x10001, []byte("hello"))}, 5, 0)
+	binary.BigEndian.PutUint32(msg[hdrEnd+5:hdrEnd+9], 1000) // string length past the end
+	if _, err := Parse(msg); err == nil {
+		t.Fatal("want error for overrunning string length")
+	}
+	msg = Build(PDUGetRes, 1, []Varbind{VBInt(0x10001, 7)}, 5, 0)
+	msg[hdrEnd+5] = 200 // int length past the end
+	if _, err := Parse(msg); err == nil {
+		t.Fatal("want error for overrunning int length")
 	}
 }

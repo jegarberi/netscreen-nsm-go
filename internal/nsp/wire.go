@@ -172,14 +172,26 @@ func Parse(buf []byte) (*Message, error) {
 		if oid == 0 {
 			break
 		}
+		if pos >= ln {
+			return nil, fmt.Errorf("truncated varbind at %d", pos)
+		}
 		tag := buf[pos]
 		switch tag {
 		case tagInt:
+			if pos+2 > ln || pos+2+int(buf[pos+1]) > ln {
+				return nil, fmt.Errorf("truncated int varbind at %d", pos)
+			}
 			n := int(buf[pos+1])
 			m.Varbinds = append(m.Varbinds, Varbind{OID: oid, Kind: tagInt, Value: dup(buf[pos+2 : pos+2+n])})
 			pos += 2 + n
 		case tagStr:
+			if pos+5 > ln {
+				return nil, fmt.Errorf("truncated string varbind at %d", pos)
+			}
 			n := int(binary.BigEndian.Uint32(buf[pos+1 : pos+5]))
+			if n > ln-pos-5 {
+				return nil, fmt.Errorf("string varbind at %d: length %d overruns message", pos, n)
+			}
 			m.Varbinds = append(m.Varbinds, Varbind{OID: oid, Kind: tagStr, Value: dup(buf[pos+5 : pos+5+n])})
 			pos += 5 + n
 		default: // ParseNspPdu: any other tag = no value, pos not advanced
