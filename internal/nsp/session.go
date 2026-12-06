@@ -550,6 +550,7 @@ func ServeCSPWithConfig(conn net.Conn, cfg ServeConfig) {
 	done := make(chan struct{})
 	defer close(done)
 	polling := false
+	var split []byte // first frames of a reply split across NSP frames
 
 	handleNth := func(plain []byte) error {
 		if len(plain) < 4 {
@@ -572,7 +573,21 @@ func ServeCSPWithConfig(conn net.Conn, cfg ServeConfig) {
 			Events.Add(ip, "heartbeat", "NthHBResp")
 		case NthTagNSP:
 			payload := plain[4:]
-			if m, err := Parse(payload); err == nil {
+			if split != nil {
+				// Keep the joined reply unless joining broke it (a new message, not a continuation).
+				joined := JoinSplit(split, payload)
+				if _, err := Parse(joined); err == nil || errors.Is(err, ErrOverrun) {
+					payload = joined
+				}
+				split = nil
+			}
+			m, err := Parse(payload)
+			if errors.Is(err, ErrOverrun) && len(payload) < 4<<20 {
+				split = payload
+				logf("    %s NthConn NSP reply split across frames, %d bytes so far", ip, len(payload))
+				break
+			}
+			if err == nil {
 				dec := DecodeNSPMessage(m)
 				summary := dec.Summary()
 				logf("    %s NthConn NSP %s", ip, summary)

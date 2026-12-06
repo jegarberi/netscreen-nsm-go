@@ -190,7 +190,7 @@ func Parse(buf []byte) (*Message, error) {
 			}
 			n := int(binary.BigEndian.Uint32(buf[pos+1 : pos+5]))
 			if n > ln-pos-5 {
-				return nil, fmt.Errorf("string varbind at %d: length %d overruns message", pos, n)
+				return nil, fmt.Errorf("string varbind at %d: length %d %w", pos, n, ErrOverrun)
 			}
 			m.Varbinds = append(m.Varbinds, Varbind{OID: oid, Kind: tagStr, Value: dup(buf[pos+5 : pos+5+n])})
 			pos += 5 + n
@@ -199,6 +199,23 @@ func Parse(buf []byte) (*Message, error) {
 		}
 	}
 	return m, nil
+}
+
+// ErrOverrun is Parse's error for a string varbind longer than its message: a
+// reply the device split across several NSP frames.
+var ErrOverrun = errors.New("overruns message")
+
+// JoinSplit appends a continuation frame to a split reply and sets the length
+// field to the joined size so Parse reads the whole value. A continuation that
+// repeats the header (same request ID) has it dropped.
+// ponytail: continuation layout not yet seen on the wire; both layouts are guesses.
+func JoinSplit(first, next []byte) []byte {
+	if len(next) >= hdrEnd && next[0] == 0x01 && string(next[20:24]) == string(first[20:24]) {
+		next = next[hdrEnd:]
+	}
+	out := append(append([]byte{}, first...), next...)
+	binary.BigEndian.PutUint32(out[1:5], uint32(len(out)))
+	return out
 }
 
 // SplitStream yields whole messages from a byte stream (length is at offset 1).

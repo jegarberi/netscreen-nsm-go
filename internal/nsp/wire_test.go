@@ -3,6 +3,7 @@ package nsp
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"testing"
 )
 
@@ -114,5 +115,24 @@ func TestParseTruncatedVarbindNoPanic(t *testing.T) {
 	msg[hdrEnd+5] = 200 // int length past the end
 	if _, err := Parse(msg); err == nil {
 		t.Fatal("want error for overrunning int length")
+	}
+}
+
+func TestJoinSplitReassemblesValue(t *testing.T) {
+	val := bytes.Repeat([]byte("x"), 500)
+	full := Build(PDUGetRes, 7, []Varbind{VBBytes(OIDDevIf, val)}, 5, 0)
+	first := append([]byte{}, full[:200]...)
+	binary.BigEndian.PutUint32(first[1:5], 200) // device's chunk length
+	if _, err := Parse(first); !errors.Is(err, ErrOverrun) {
+		t.Fatalf("first chunk: want ErrOverrun, got %v", err)
+	}
+	for name, next := range map[string][]byte{
+		"raw":    full[200:],
+		"header": append(append([]byte{}, full[:hdrEnd]...), full[200:]...),
+	} {
+		m, err := Parse(JoinSplit(first, next))
+		if err != nil || !bytes.Equal(m.Varbinds[0].Value, val) {
+			t.Errorf("%s continuation: err=%v", name, err)
+		}
 	}
 }
