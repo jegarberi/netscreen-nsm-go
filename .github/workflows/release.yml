@@ -1,6 +1,6 @@
 name: Release
 
-# Local release workflow - no external actions dependencies
+# Local release workflow - builds binaries and uploads for manual GitHub release creation
 # Runs on tag push or manual trigger from Actions tab
 
 on:
@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to create (e.g., v0.0.6)'
+        description: 'Release tag to create (e.g., v0.1.0)'
         required: true
         type: string
 
@@ -74,8 +74,6 @@ jobs:
           NOTES_FILE="${{ github.workspace }}/RELEASE_NOTES.md"
           echo "# Release: netscreen-nsm-go v${VERSION}" > "$NOTES_FILE"
           echo "" >> "$NOTES_FILE"
-          echo "## What's New" >> "$NOTES_FILE"
-          echo "" >> "$NOTES_FILE"
           git log -1 --format="%B%s" ${TAG}..HEAD 2>/dev/null | head -20 >> "$NOTES_FILE" || \
             git log -1 --format="%s" $TAG >> "$NOTES_FILE" || true
           
@@ -84,25 +82,10 @@ jobs:
           echo "## Installation" >> "$NOTES_FILE"
           echo "./nsm -web 127.0.0.1:8080 -db fw_data.db -nsm" >> "$NOTES_FILE"
 
-      - name: Upload Release Assets
-        if: always()
-        run: |
-          TAG="${{ github.event.inputs.tag }}"
-          if [ -z "$TAG" ]; then
-            TAG=$(git describe --tags --abbrev=0)
-          fi
-          
-          echo "Upload complete. Artifacts available for manual release upload."
-          echo ""
-          echo "Release notes:"
-          cat RELEASE_NOTES.md || true
-          echo ""
-          echo "Download from: https://github.com/jegarberi/netscreen-nsm-go/releases"
-
       - name: Upload Release Assets to GitHub
         uses: actions/upload-artifact@v4
         with:
-          name: netscreen-release-${TAG}
+          name: netscreen-release-${TAG:-${{ github.ref_name }}}
           path: |
             nsm
             nsmd
@@ -116,7 +99,7 @@ jobs:
             TAG=$(git describe --tags --abbrev=0)
           fi
           
-          echo "✅ Release v${TAG} completed!"
+          echo "✅ Release build v${TAG} completed!"
           echo ""
           echo "Build artifacts uploaded to Actions Artifacts:"
           echo "  - nsm (Linux x64 binary)"
@@ -128,7 +111,5 @@ jobs:
           echo "  1. Go to: https://github.com/jegarberi/netscreen-nsm-go/releases/new"
           echo "  2. Tag name: v${TAG}"
           echo "  3. Asset files: Download from Actions Artifacts"
-          echo "  4. Paste release notes"
-          echo "  5. Create release"
-
-EOF
+          echo "  4. Paste release notes into the body field"
+          echo "  5. Create and publish the release"
