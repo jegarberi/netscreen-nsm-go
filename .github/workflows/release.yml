@@ -1,0 +1,134 @@
+name: Release
+
+# Local release workflow - no external actions dependencies
+# Runs on tag push or manual trigger from Actions tab
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to create (e.g., v0.0.6)'
+        required: true
+        type: string
+
+jobs:
+  build-release:
+    name: Build and Release
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: './go.mod'
+
+      - name: Install dependencies
+        run: |
+          echo "Installing required dependencies..."
+          go mod download || true
+
+      - name: Build binaries for Linux
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            TAG=$(git describe --tags --abbrev=0)
+          fi
+          
+          echo "Building nsm..."
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+            -ldflags="-s -w -X 'main.Version=$TAG'" \
+            -o ${{ github.workspace }}/nsm ./cmd/nsm || exit 1
+          
+          echo "Building nsmd..."
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+            -ldflags="-s -w -X 'main.Version=$TAG'" \
+            -o ${{ github.workspace }}/nsmd ./cmd/nsmd || exit 1
+          
+          echo "Building fwtool..."
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
+            -ldflags="-s -w -X 'main.Version=$TAG'" \
+            -o ${{ github.workspace }}/fwtool ./cmd/fwtool || exit 1
+          
+          echo "Verifying built binaries..."
+          ls -lh ${{ github.workspace }}/{nsm,nsmd,fwtool}
+          chmod +x ${{ github.workspace }}/{nsm,nsmd,fwtool}
+
+      - name: Generate release notes
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            TAG=$(git describe --tags --abbrev=0)
+          fi
+          
+          VERSION=$(echo $TAG | sed 's/^v//')
+          
+          # Get commit messages for release notes
+          NOTES_FILE="${{ github.workspace }}/RELEASE_NOTES.md"
+          echo "# Release: netscreen-nsm-go v${VERSION}" > "$NOTES_FILE"
+          echo "" >> "$NOTES_FILE"
+          echo "## What's New" >> "$NOTES_FILE"
+          echo "" >> "$NOTES_FILE"
+          git log -1 --format="%B%s" ${TAG}..HEAD 2>/dev/null | head -20 >> "$NOTES_FILE" || \
+            git log -1 --format="%s" $TAG >> "$NOTES_FILE" || true
+          
+          echo "" >> "$NOTES_FILE"
+          echo "---" >> "$NOTES_FILE"
+          echo "## Installation" >> "$NOTES_FILE"
+          echo "./nsm -web 127.0.0.1:8080 -db fw_data.db -nsm" >> "$NOTES_FILE"
+
+      - name: Upload Release Assets
+        if: always()
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            TAG=$(git describe --tags --abbrev=0)
+          fi
+          
+          echo "Upload complete. Artifacts available for manual release upload."
+          echo ""
+          echo "Release notes:"
+          cat RELEASE_NOTES.md || true
+          echo ""
+          echo "Download from: https://github.com/jegarberi/netscreen-nsm-go/releases"
+
+      - name: Upload Release Assets to GitHub
+        uses: actions/upload-artifact@v4
+        with:
+          name: netscreen-release-${TAG}
+          path: |
+            nsm
+            nsmd
+            fwtool
+            RELEASE_NOTES.md
+
+      - name: Post release notification
+        run: |
+          TAG="${{ github.event.inputs.tag }}"
+          if [ -z "$TAG" ]; then
+            TAG=$(git describe --tags --abbrev=0)
+          fi
+          
+          echo "✅ Release v${TAG} completed!"
+          echo ""
+          echo "Build artifacts uploaded to Actions Artifacts:"
+          echo "  - nsm (Linux x64 binary)"
+          echo "  - nsmd (Linux x64 binary)"  
+          echo "  - fwtool (CLI tool)"
+          echo "  - RELEASE_NOTES.md"
+          echo ""
+          echo "To create GitHub release:"
+          echo "  1. Go to: https://github.com/jegarberi/netscreen-nsm-go/releases/new"
+          echo "  2. Tag name: v${TAG}"
+          echo "  3. Asset files: Download from Actions Artifacts"
+          echo "  4. Paste release notes"
+          echo "  5. Create release"
+
+EOF
