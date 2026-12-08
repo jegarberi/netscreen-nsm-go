@@ -63,7 +63,7 @@ func main() {
 	srv := web.New(reg, db, ops, mon, sched)
 	srv.Retrier().Start()
 
-	// Initialize authentication - try RADIUS first, fall back to local credentials
+	// Initialize authentication - RADIUS or local credentials
 	radiusCfg, err := web.NewRADIUSConfig()
 	if err != nil {
 		log.Fatalf("auth config: %v", err)
@@ -71,9 +71,18 @@ func main() {
 	
 	localAuth := radiusCfg.Enabled && radiusCfg.Server != ""
 
-	srv.SetAuthConfig(radiusCfg)
-	log.Printf("[*] web UI authentication: RADIUS enabled=%t, local fallback=%t", 
-		radiusCfg.Enabled, !localAuth)
+	authCfg := &web.AuthConfig{
+		Enabled:          localAuth || radiusCfg.Enabled,
+		SecretKey:        web.GenerateSecretKey(),
+		SessionTimeout:   60,
+		MaxAttempts:      3,
+		LockoutDuration:  5,
+		DefaultRedirect:  "/",
+	}
+
+	srv.SetAuthConfig(authCfg)
+	log.Printf("[*] web UI authentication %s", 
+		map[bool]string{true: "enabled", false: "disabled"}[authCfg.Enabled])
 
 	httpSrv := &http.Server{
 		Addr:              *addr,
