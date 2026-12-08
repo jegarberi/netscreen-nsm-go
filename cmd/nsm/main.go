@@ -62,6 +62,16 @@ func main() {
 	}
 	srv := web.New(reg, db, ops, mon, sched)
 	srv.Retrier().Start()
+
+	// Initialize authentication if enabled
+	cfg, err := web.NewAuthConfig()
+	if err != nil {
+		log.Fatalf("auth config: %v", err)
+	}
+	srv.SetAuthConfig(cfg)
+	log.Printf("[*] web UI authentication %s", 
+		map[bool]string{true: "enabled", false: "disabled"}[cfg.Enabled])
+
 	httpSrv := &http.Server{
 		Addr:              *addr,
 		Handler:           srv.Handler(),

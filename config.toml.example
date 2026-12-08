@@ -1,0 +1,28 @@
+# Configuration for netscreen-nsm-go
+# Copy this file to config.toml and modify as needed
+# Most settings can be overridden via environment variables (prefix: _NMSM_WEB_AUTH_)
+
+# Authentication configuration
+enabled = true            # Enable login protection (default: false, use env var if true)
+session_timeout = 60      # Session timeout in minutes (default: 60)
+max_login_attempts = 3    # Failed attempts before lockout (default: 3, 0 = unlimited)
+lockout_duration = 5      # Lockout duration in minutes after max attempts (default: 5, 0 = disabled)
+secret_key = "your-32-character-random-secret-key-here"  # JWT signing key (auto-generated if not set)
+
+# Optional: redirect URL after logout
+redirect_url = "/"
+
+# Environment variable overrides (takes precedence over config.toml):
+# _NMSM_WEB_AUTH_ENABLED=true
+# _NMSM_WEB_SESSION_TIMEOUT=30
+# _NMSM_WEB_MAX_ATTEMPTS=5
+# _NMSM_WEB_LOCKOUT_DURATION=10
+# _NMSM_WEB_SECRET_KEY=your-secret
+# _NMSM_WEB_REDIRECT=https://example.com/secure
+
+# Security Notes:
+# - Always use HTTPS in production
+# - Change the default secret_key from environment variable or config
+# - Never commit config.toml to git (it contains secrets)
+# - Use a 32-character random string for secret_key (base64-safe)
+#   Example: echo -n "$(openssl rand -hex 32)"

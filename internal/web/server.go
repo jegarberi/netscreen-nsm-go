@@ -28,6 +28,9 @@ type Server struct {
 	retry *fw.Retrier
 
 	resolving sync.Map // hostnames with a background DNS lookup in flight
+	
+	authConfig  *AuthConfig  // Authentication configuration (nil = disabled)
+	authHandler *AuthHandler // Session management handler
 }
 
 // New wires the UI to the manager components.
@@ -45,6 +48,34 @@ func New(reg *fw.Registry, db *fw.DB, ops *fw.Ops, mon *fw.Monitor, sched *fw.Sc
 		s.retry.Restore(s.bindLaunch)
 	}
 	return s
+}
+
+// SetAuthConfig enables authentication for the web UI.
+func (s *Server) SetAuthConfig(cfg *AuthConfig) error {
+	if cfg != nil && cfg.Enabled {
+		if cfg.SecretKey == "" {
+			return errNoSecretKey
+		}
+		s.authConfig = cfg
+		s.authHandler = &AuthHandler{}
+		if err := s.authHandler.Init(); err != nil {
+			return err
+		}
+	} else if cfg == nil || !cfg.Enabled {
+		s.authConfig = nil // Disable auth
+		s.authHandler = nil
+	}
+	return nil
+}
+
+// IsAuthEnabled returns whether authentication is enabled.
+func (s *Server) IsAuthEnabled() bool {
+	return s.authConfig != nil && s.authConfig.Enabled
+}
+
+// GetAuthConfig returns the current authentication configuration.
+func (s *Server) GetAuthConfig() *AuthConfig {
+	return s.authConfig
 }
 
 // Tasks returns the server's unified background task manager.
@@ -135,6 +166,32 @@ func (s *Server) Handler() http.Handler {
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 
+// checkAuth checks if the user is authenticated and handles login/logout.
+func (s *Server) checkAuth(r *http.Request, w http.ResponseWriter) bool {
+	// If auth is disabled or not configured, skip checking
+	if s.authConfig == nil || !s.authConfig.Enabled {
+		return false
+	}
+	
+	// Check for session token in cookie
+	for i := len(r.Cookies()) - 1; i >= 0; i-- {
+		if r.Cookies()[i].Name == SessionCookieName && r.Cookies()[i].Value != "" {
+			return false // Valid session found
+		}
+	}
+
+	path := r.URL.Path
+	
+	// Not authenticated and not requesting login page
+	if path == "/login" || strings.Contains(path, "login") {
+		return false // This is the login page
+	}
+
+	// Redirect to login if not authenticated
+	http.Redirect(w, r, "/login?redirect="+url.QueryEscape(path), http.StatusFound)
+	return true // Request was handled (redirected)
+}
+
 func send(w http.ResponseWriter, code int, body string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(code)
@@ -169,6 +226,11 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	q := r.URL.Query()
+	
+	// Check authentication if enabled
+	if s.checkAuth(r, w) {
+		return
+	}
 	hosts := s.reg.Hosts()
 	switch {
 	case path == "/":
@@ -230,8 +292,51 @@ func (s *Server) doGet(w http.ResponseWriter, r *http.Request) {
 		sendText(w, 200, cfg, host+"-backup.txt")
 	case path == "/configcheck":
 		send(w, 200, s.configCheckPage(q.Get("host"), strings.TrimSpace(q.Get("task"))))
+	case path == "/login" || path == "/auth/login":
+		s.handleLoginPage(w, r)
 	default:
 		sendText(w, 404, "not found", "")
+	}
+}
+
+func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
+	if s.authConfig == nil || !s.authConfig.Enabled {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	
+	redirect := "/"
+	if r.URL.RawQuery != "" {
+		idx := strings.Index(r.URL.RawQuery, "redirect=")
+		if idx >= 0 {
+			redirect = r.URL.Query().Get("redirect")
+		}
+	}
+	
+	html := loginHTMLTemplate(redirect)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(html))
+}
+
+// handleLogout handles logout requests via POST or query param.
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if s.authConfig == nil || !s.authConfig.Enabled {
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	
+	// Clear cookie to logout
+	http.SetCookie(w, &http.Cookie{
+		Name:     SessionCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		Secure:   true,
+		HttpOnly: true,
+	})
+
+	if s.authConfig != nil && s.authConfig.DefaultRedirect != "" {
+		http.Redirect(w, r, s.authConfig.DefaultRedirect, http.StatusSeeOther)
 	}
 }
 
