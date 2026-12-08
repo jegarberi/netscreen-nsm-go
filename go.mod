@@ -3,6 +3,7 @@ module juniper
 go 1.26.0
 
 require (
+	github.com/pepperonza/go-radius v0.4.0 // RADIUS client for authentication
 	golang.org/x/crypto v0.52.0
 	modernc.org/sqlite v1.63.0
 )
