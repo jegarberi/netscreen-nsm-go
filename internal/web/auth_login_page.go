@@ -35,13 +35,13 @@ button{margin-top:.25rem;padding:.5rem 1.5rem;background:#38bdf8;border:none;col
 <body>
 <div class="card">
   <h1>Login - netscreen-nsm-go</h1>
-  <p style="color:#94a3b8;margin-bottom:1rem;">Default: admin / password123</p>
+  <p style="color:#94a3b8;margin-bottom:1rem;">Use your configured account credentials</p>
   
   <form action="/" method="post" id="loginForm">
     <input type="hidden" name="redirect" value="' + redirect + '">
     
     <div style="margin:.5rem;"><label for="username">Username:</label> <input type="text" id="username" name="username" placeholder="admin" required></div>
-    <div style="margin:.5rem;"><label for="password">Password:</label> <input type="password" id="password" name="password" placeholder="password123" required></div>
+    <div style="margin:.5rem;"><label for="password">Password:</label> <input type="password" id="password" name="password" placeholder="Enter your password" required></div>
     
     <button type="submit">Login</button>
   </form>

@@ -91,7 +91,7 @@ func main() {
 		IdleTimeout:       60 * time.Second,
 	}
 	go func() {
-		log.Printf("[*] web UI on http://%s", *addr)
+		log.Printf("[*] web UI on https://%s", *addr)
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("web: %v", err)
 		}

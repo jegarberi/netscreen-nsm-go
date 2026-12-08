@@ -317,7 +317,7 @@ func (s *Server) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(html))
 }
-
+	
 // handleLogout handles logout requests via POST or query param.
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	if s.authConfig == nil || !s.authConfig.Enabled {
@@ -333,6 +333,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 		MaxAge:   -1,
 		Secure:   true,
 		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, // CSRF protection
 	})
 
 	if s.authConfig != nil && s.authConfig.DefaultRedirect != "" {
