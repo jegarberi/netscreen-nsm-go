@@ -85,7 +85,7 @@ jobs:
       - name: Upload Release Assets to GitHub
         uses: actions/upload-artifact@v4
         with:
-          name: netscreen-release-${TAG:-${{ github.ref_name }}}
+          name: netscreen-release-${{ github.ref_name }}
           path: |
             nsm
             nsmd
