@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  nsm:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: netscreen-nsm
+    restart: unless-stopped
+    ports:
+      - "8080:8080"     # Web UI
+      - "7800:7800"     # NSP/CSP listener (NSM clients connect here)
+      - "11122:11122"   # NACN phone-home listener
+    volumes:
+      - nsm_data:/data
+      - nsm_logs:/var/log/nsm
+    environment:
+      - TZ=UTC
+      - OTP=pepe00,netscreen-ssp-otp-default
+      - KEYLEN=128
+    command: >
+      -web 0.0.0.0:8080 \
+      -db /data/fw_data.db \
+      -nsm \
+      -nsm-host 0.0.0.0 \
+      -nsm-keylen 128 \
+      -otp ${OTP:-pepe00,netscreen-ssp-otp-default}
+
+volumes:
+  nsm_data:
+    driver: local
+  nsm_logs:
+    driver: local
+
+# Alternative: NSM-only (no web UI, for headless operation)
+services:
+  nsm-only:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: netscreen-nsm-only
+    restart: unless-stopped
+    ports:
+      - "7800:7800"
+      - "11122:11122"
+    volumes:
+      - nsm_only_data:/data
+    environment:
+      - TZ=UTC
+      - OTP=pepe00,netscreen-ssp-otp-default
+      - KEYLEN=128
+    command: >
+      -nsm \
+      -nsm-host 0.0.0.0 \
+      -otp ${OTP:-pepe00,netscreen-ssp-otp-default}
+
+volumes:
+  nsm_only_data:
+    driver: local
